@@ -6,16 +6,29 @@ Because the window owns the one and only alarm list, nothing else ever
 writes the alarms file at the same time.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from PyQt6.QtCore import QObject, QTimer, Qt, pyqtSignal
+
+# Alarms found more than this long after their time (e.g. the PC slept through
+# them) are skipped, so waking the PC doesn't set off a pile of old alarms
+MISSED_ALARM_GRACE = timedelta(minutes=30)
+
+# An alarm found this late is reported as missed rather than on time. Checks
+# normally run within a second of the alarm's minute, so this leaves plenty of
+# room for a timer that runs a few seconds late.
+MISSED_ALARM_THRESHOLD = timedelta(seconds=30)
+
+# Normal time between two checks
+CHECK_INTERVAL = timedelta(minutes=1)
 
 
 class AlarmScheduler(QObject):
     """Emits alarm_triggered for each alarm that is due, checking at the start of every minute."""
 
-    # Emitted with the Alarm object that should go off now
-    alarm_triggered = pyqtSignal(object)
+    # Emitted with the Alarm object that should go off now, and whether it's
+    # going off late because it was missed
+    alarm_triggered = pyqtSignal(object, bool)
 
     def __init__(self, get_alarms, parent=None):
         """
@@ -26,6 +39,9 @@ class AlarmScheduler(QObject):
         """
         super().__init__(parent)
         self._get_alarms = get_alarms
+        # Time of the previous check (timezone-aware), so each check covers
+        # everything since then. None until the first check.
+        self._last_check = None
 
         # A single-shot timer, restarted after every check, so each check can
         # be aimed at the start of the next minute (like the old worker's sleep)
@@ -42,23 +58,72 @@ class AlarmScheduler(QObject):
         """Stops checking alarms."""
         self._timer.stop()
 
-    def check_alarms(self):
-        """Emits alarm_triggered for every alarm due now, then schedules the next check."""
-        now = datetime.now()
-        current_date = now.strftime("%Y-%m-%d")
+    def check_alarms(self, now=None):
+        """
+        Emits alarm_triggered for every alarm due since the last check, then
+        schedules the next check.
 
+        :param now: timezone-aware datetime to check up to (defaults to now)
+        """
+        # Aware, so subtracting two checks gives the real time between them
+        # even when the UTC offset changed for daylight saving time
+        now = datetime.now().astimezone() if now is None else now
         try:
-            for alarm in self._get_alarms():
-                if alarm.should_trigger(now=now):
-                    print(f"[Scheduler] Triggering alarm: {alarm.title}")
-                    # Mark it as triggered for today so it doesn't fire again this minute
-                    alarm.last_triggered_date = current_date
-                    self.alarm_triggered.emit(alarm)
+            for alarm, due, missed in self._due_alarms(now):
+                label = " (missed)" if missed else ""
+                print(f"[Scheduler] Triggering alarm{label}: {alarm.title}")
+                # Mark the day it was due, so it fires only once for that day
+                alarm.last_triggered_date = due.strftime("%Y-%m-%d")
+                self.alarm_triggered.emit(alarm, missed)
         except Exception as error:
-            # One broken alarm must never stop the checks for good
+            # A failed check must never stop the checks for good
             print(f"[Scheduler] Error checking alarms: {error}")
         finally:
+            self._last_check = now
             self._schedule_next_check()
+
+    def _due_alarms(self, now):
+        """
+        Returns (alarm, due, missed) for every alarm due in (last check, now].
+
+        Alarm times are wall-clock times, so the window is compared in local
+        wall-clock time. Usually it's the minute that just started. After
+        sleep it covers the whole time the PC was asleep, but alarms more than
+        MISSED_ALARM_GRACE late are skipped.
+        When the clock jumps forward for daylight saving time (e.g. 01:00 to
+        02:00) it covers the skipped hour, whose alarms go off at the jump.
+        When the clock goes back, alarms in the repeated hour don't fire
+        twice, since they already fired that day.
+        """
+        wall_now = now.replace(tzinfo=None)
+        if self._last_check is None:
+            # First check: only the minute that's running now, like before
+            window_start = wall_now.replace(second=0, microsecond=0) - timedelta(microseconds=1)
+            real_gap = timedelta(0)
+        else:
+            window_start = self._last_check.replace(tzinfo=None)
+            # Real time since the last check. Both are converted to UTC first:
+            # Python subtracts datetimes that share a tzinfo as wall-clock
+            # times, ignoring the offset change.
+            real_gap = now.astimezone(timezone.utc) - self._last_check.astimezone(timezone.utc)
+
+        due_alarms = []
+        for alarm in self._get_alarms():
+            try:
+                due = alarm.occurrence_between(window_start, wall_now)
+            except Exception as error:
+                # One broken alarm must never stop the others from firing
+                print(f"[Scheduler] Error checking alarm {getattr(alarm, 'title', alarm)!r}: {error}")
+                continue
+            if due is None:
+                continue
+            # An alarm can only be late by however much this check is overdue.
+            # So when the wall clock jumps forward an hour between two normal
+            # checks, the skipped hour's alarms aren't late at all.
+            lateness = max(timedelta(0), min(wall_now - due, real_gap - CHECK_INTERVAL))
+            if lateness <= MISSED_ALARM_GRACE:
+                due_alarms.append((alarm, due, lateness >= MISSED_ALARM_THRESHOLD))
+        return due_alarms
 
     def _schedule_next_check(self):
         """Starts the timer so the next check happens just after the next minute begins."""

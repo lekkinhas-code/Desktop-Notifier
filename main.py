@@ -505,13 +505,19 @@ class MainWindow(QMainWindow):
         self.scheduler.alarm_triggered.connect(self.on_alarm_triggered)
         self.scheduler.start()
 
-    def on_alarm_triggered(self, alarm):
-        """Shows the notification, plays the sound and saves the alarm's new state."""
+    def on_alarm_triggered(self, alarm, missed):
+        """
+        Shows the notification, plays the sound and saves the alarm's new state.
+
+        :param missed: True if the alarm is going off late, e.g. because the PC
+            was asleep at its time
+        """
+        message = f"Missed alarm for {alarm.time_str}" if missed else f"It's {alarm.time_str}!"
         # Shown by the tray icon as a native Windows notification. Unlike plyer,
         # this returns straight away, so the window never freezes.
         self.tray_icon.showMessage(
             alarm.title,
-            f"It's {alarm.time_str}!",
+            message,
             self._notification_icon(),
             10000,  # Notification disappears after 10 seconds
         )

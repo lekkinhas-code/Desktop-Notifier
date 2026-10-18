@@ -1,7 +1,7 @@
 """Alarm data model used by the main window (main.py) and the scheduler (alarm_scheduler.py)."""
 
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # Full English day names, matching what strftime("%A") returns.
 DEFAULT_DAYS = [
@@ -50,33 +50,42 @@ class Alarm:
         self.time_str = time_str
         self.title = title
         self.is_active = is_active
-        self.last_triggered_date = (
-            None  # Prevents the alarm from spamming during that match minute
-        )
+        # Date ("YYYY-MM-DD") the alarm last fired for, so it fires once per day
+        self.last_triggered_date = None
 
         self.days = DEFAULT_DAYS if days is None else days
 
-    def should_trigger(self, now=None):
+    def occurrence_between(self, start, end):
         """
-        Checks if the alarm matches the current system time and day.
+        Returns the latest time this alarm was due in the window (start, end],
+        or None.
 
-        Returns True only when the alarm is active, the time and weekday match
-        exactly, and it hasn't already fired today.
+        Checking a window instead of only the current minute catches alarms
+        whose minute was skipped: the PC was asleep at that time, or the clock
+        jumped forward for daylight saving time.
 
-        :param now: datetime to check against (defaults to the current time)
+        Returns None if the alarm is inactive, already fired on that day, or
+        isn't set for that weekday.
+
+        :param start: naive local datetime, exclusive
+        :param end: naive local datetime, inclusive
         """
+        if not self.is_active:
+            return None
 
-        now = datetime.now() if now is None else now
-        current_time = now.strftime("%H:%M")
-        current_date = now.strftime("%Y-%m-%d")
-        current_day = now.strftime("%A")  # Gets full day name (e.g., "Monday")
+        alarm_time = datetime.strptime(self.time_str, "%H:%M").time()
+        days = normalize_days(self.days)
 
-        if (
-            self.is_active
-            and self.time_str == current_time
-            and current_day in normalize_days(self.days)
-            and self.last_triggered_date != current_date
-        ):
-            return True
+        # Newest day first: after a long sleep only the latest one matters
+        day = end.date()
+        while day >= start.date():
+            due = datetime.combine(day, alarm_time)
+            if (
+                start < due <= end
+                and due.strftime("%A") in days
+                and self.last_triggered_date != due.strftime("%Y-%m-%d")
+            ):
+                return due
+            day -= timedelta(days=1)
 
-        return False
+        return None
