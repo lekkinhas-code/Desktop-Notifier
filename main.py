@@ -275,7 +275,7 @@ class MainWindow(QMainWindow):
                 r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
             ) as key:
                 return winreg.QueryValueEx(key, "SystemUsesLightTheme")[0] == 0
-        except FileNotFoundError:
+        except OSError:
             return False
 
     def on_theme_changed(self, selected_text):
