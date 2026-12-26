@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
 )
 from PyQt6.QtGui import QStandardItemModel, QStandardItem, QIcon, QCursor, QPixmap
-from PyQt6.QtCore import QTime, qInstallMessageHandler, Qt, QRect, QEvent
+from PyQt6.QtCore import QTime, qInstallMessageHandler, Qt, QRect, QEvent, QSettings
 from gui import Ui_MainWindow
 from alarm_model import Alarm, DEFAULT_DAYS, normalize_days
 from alarm_scheduler import AlarmScheduler
@@ -31,6 +31,7 @@ from app_paths import (
     BLACK_ICON_FALLBACK_FILE,
     DARK_THEME_FILE,
     LIGHT_THEME_FILE,
+    SETTINGS_FILE,
     SOUND_FILE,
     STATUS_OFF_ICON_FILE,
     STATUS_ON_ICON_FILE,
@@ -49,10 +50,10 @@ _APP_MUTEX_HANDLE = None
 # the terminator. Qt silently cuts anything longer, even in the middle of an emoji.
 MAX_NOTIFICATION_TITLE_LENGTH = 63
 # Keys for the theme combo box options, in the same order as its items in menu.ui
-# ("System Default", "Dark Mode", "Light Mode"). The code uses these keys, so
-# renaming or translating the visible text changes nothing.
+# ("System Default", "Dark Mode", "Light Mode"). The code and the settings file
+# use these keys, so renaming or translating the visible text changes nothing.
 THEME_KEYS = ("system", "dark", "light")
-DEFAULT_THEME = "dark"  # The theme the app starts with
+DEFAULT_THEME = "dark"  # Used until the user picks a theme
 
 if IS_WINDOWS:
     import winreg
@@ -316,18 +317,20 @@ class MainWindow(QMainWindow):
             return False
 
     def _setup_theme(self):
-        """Tags each theme option with its key, then applies the starting theme."""
+        """Tags each theme option with its key, then applies the saved theme."""
         for index, theme in enumerate(THEME_KEYS):
             self.ui.Theme_comboBox.setItemData(index, theme)
 
-        theme = DEFAULT_THEME
+        theme = self._saved_theme()
         # Runs before _connect_signals, so this doesn't trigger on_theme_changed
         self.ui.Theme_comboBox.setCurrentIndex(self.ui.Theme_comboBox.findData(theme))
         self._apply_theme(theme)
 
     def on_theme_changed(self, index):
-        """Applies the theme the user picked in the combobox."""
-        self._apply_theme(self.ui.Theme_comboBox.itemData(index))
+        """Applies and saves the theme the user picked in the combobox."""
+        theme = self.ui.Theme_comboBox.itemData(index)
+        self._apply_theme(theme)
+        self._save_theme(theme)
 
     def _apply_theme(self, theme):
         """Applies the stylesheet and the icons for a theme key, all from one decision."""
@@ -351,6 +354,23 @@ class MainWindow(QMainWindow):
         icon_path = EDIT_WHITE_BUTTON_ICON_FILE if use_dark else EDIT_BLACK_BUTTON_ICON_FILE
         if os.path.exists(icon_path):
             self.Edit_pushButton.setIcon(QIcon(icon_path))
+
+    def _settings(self):
+        """Returns the app's saved preferences, kept in an .ini file next to the alarms."""
+        return QSettings(SETTINGS_FILE, QSettings.Format.IniFormat)
+
+    def _saved_theme(self):
+        """Returns the theme key saved last time, or the default if there is none."""
+        theme = self._settings().value("theme", DEFAULT_THEME)
+        return theme if theme in THEME_KEYS else DEFAULT_THEME
+
+    def _save_theme(self, theme):
+        """Remembers the theme for the next start, logging (not raising) any error."""
+        settings = self._settings()
+        settings.setValue("theme", theme)
+        settings.sync()
+        if settings.status() != QSettings.Status.NoError:
+            print(f"Settings error: could not save the theme to {SETTINGS_FILE}")
 
     # --- System tray ---
 

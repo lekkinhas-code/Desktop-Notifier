@@ -11,6 +11,9 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # Saved alarms
 ALARMS_FILE = os.path.join(BASE_DIR, "Alarms", "alarms.pkl")
 
+# Saved preferences, such as the chosen theme
+SETTINGS_FILE = os.path.join(BASE_DIR, "Alarms", "settings.ini")
+
 # Qt stylesheets for the two themes
 DARK_THEME_FILE = os.path.join(BASE_DIR, "UI", "style", "darkTheme_styles.qss")
 LIGHT_THEME_FILE = os.path.join(BASE_DIR, "UI", "style", "lightTheme_styles.qss")

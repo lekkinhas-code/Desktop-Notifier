@@ -1,16 +1,18 @@
-"""Check that the stylesheet and the Edit icon always agree on the theme.
+"""Check that the stylesheet, the Edit icon and the saved theme always agree.
 
-Builds the real main window off-screen, with the alarm file, the scheduler
-and the Windows theme replaced.
+Builds the real main window off-screen, with the settings file in a temporary
+folder and the alarm file, the scheduler and the Windows theme replaced.
 """
 
 import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
 # Run Qt without showing anything on screen
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt6.QtCore import QSettings
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
@@ -37,6 +39,12 @@ class ThemeSettingsTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        # The folder doesn't exist yet, like on a first run
+        self.settings_file = os.path.join(temp_dir.name, "Alarms", "settings.ini")
+        self.start_patch(patch.object(main, "SETTINGS_FILE", self.settings_file))
+
         self.windows_is_dark = True
         self.start_patch(
             patch.object(main.MainWindow, "is_dark_mode", lambda window: self.windows_is_dark)
@@ -60,6 +68,14 @@ class ThemeSettingsTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def save_setting(self, theme):
+        settings = QSettings(self.settings_file, QSettings.Format.IniFormat)
+        settings.setValue("theme", theme)
+        settings.sync()
+
+    def saved_setting(self):
+        return QSettings(self.settings_file, QSettings.Format.IniFormat).value("theme")
+
     def start_app(self):
         self.stylesheets.clear()
         self.edit_icons.clear()
@@ -78,6 +94,22 @@ class ThemeSettingsTests(unittest.TestCase):
         self.assert_theme(window, "Dark Mode", DARK_THEME_FILE, EDIT_WHITE_BUTTON_ICON_FILE)
         self.assertEqual(len(self.stylesheets), 1)  # No flash of another theme first
 
+    def test_starts_with_saved_light_theme(self):
+        self.save_setting("light")
+        window = self.start_app()
+        self.assert_theme(window, "Light Mode", LIGHT_THEME_FILE, EDIT_BLACK_BUTTON_ICON_FILE)
+
+    def test_saved_system_theme_follows_windows(self):
+        self.save_setting("system")
+        for windows_is_dark, stylesheet, edit_icon in [
+            (True, DARK_THEME_FILE, EDIT_WHITE_BUTTON_ICON_FILE),
+            (False, LIGHT_THEME_FILE, EDIT_BLACK_BUTTON_ICON_FILE),
+        ]:
+            with self.subTest(windows_is_dark=windows_is_dark):
+                self.windows_is_dark = windows_is_dark
+                window = self.start_app()
+                self.assert_theme(window, "System Default", stylesheet, edit_icon)
+
     def test_picked_system_theme_follows_windows(self):
         self.windows_is_dark = False
         window = self.start_app()
@@ -85,11 +117,21 @@ class ThemeSettingsTests(unittest.TestCase):
         combo.setCurrentIndex(combo.findText("System Default"))
         self.assert_theme(window, "System Default", LIGHT_THEME_FILE, EDIT_BLACK_BUTTON_ICON_FILE)
 
-    def test_picked_theme_is_applied(self):
+    def test_picked_theme_is_applied_saved_and_used_next_start(self):
         window = self.start_app()
         combo = window.ui.Theme_comboBox
         combo.setCurrentIndex(combo.findText("Light Mode"))
+
         self.assert_theme(window, "Light Mode", LIGHT_THEME_FILE, EDIT_BLACK_BUTTON_ICON_FILE)
+        self.assertEqual(self.saved_setting(), "light")
+
+        next_start = self.start_app()
+        self.assert_theme(next_start, "Light Mode", LIGHT_THEME_FILE, EDIT_BLACK_BUTTON_ICON_FILE)
+
+    def test_unknown_saved_theme_falls_back_to_dark(self):
+        self.save_setting("Light Mode")  # Display text, not a key
+        window = self.start_app()
+        self.assert_theme(window, "Dark Mode", DARK_THEME_FILE, EDIT_WHITE_BUTTON_ICON_FILE)
 
     def test_renamed_combo_text_still_works(self):
         window = self.start_app()
@@ -101,6 +143,7 @@ class ThemeSettingsTests(unittest.TestCase):
 
         self.assertEqual(self.stylesheets[-1], LIGHT_THEME_FILE)
         self.assertEqual(self.edit_icons[-1], EDIT_BLACK_BUTTON_ICON_FILE)
+        self.assertEqual(self.saved_setting(), "light")
 
 
 if __name__ == "__main__":
