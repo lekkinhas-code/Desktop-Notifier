@@ -48,6 +48,11 @@ _APP_MUTEX_HANDLE = None
 # Windows keeps a notification title in a WCHAR[64] buffer: 63 UTF-16 units plus
 # the terminator. Qt silently cuts anything longer, even in the middle of an emoji.
 MAX_NOTIFICATION_TITLE_LENGTH = 63
+# Keys for the theme combo box options, in the same order as its items in menu.ui
+# ("System Default", "Dark Mode", "Light Mode"). The code uses these keys, so
+# renaming or translating the visible text changes nothing.
+THEME_KEYS = ("system", "dark", "light")
+DEFAULT_THEME = "dark"  # The theme the app starts with
 
 if IS_WINDOWS:
     import winreg
@@ -179,10 +184,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.alarms = []
         self._setup_ui()
-        self._apply_default_theme()
-        self._apply_window_icon()
         self._setup_table()
         self._setup_form_state()
+        self._setup_theme()
         self._connect_signals()
         self._setup_navigation()
         self.init_system_tray()
@@ -195,10 +199,6 @@ class MainWindow(QMainWindow):
         """Builds the widgets generated from UI/menu.ui (see gui.py)."""
         self.ui = Ui_MainWindow()
         self.ui.setupUi(self)
-
-    def _apply_default_theme(self):
-        """Starts the app with the dark stylesheet."""
-        load_stylesheet(QApplication.instance(), DARK_THEME_FILE)
 
     def _apply_window_icon(self):
         """Sets the window icon to the variant that matches the Windows theme."""
@@ -241,13 +241,11 @@ class MainWindow(QMainWindow):
         # UTF-16 units, the same way Windows does.
         self.ui.Name_lineEdit.setMaxLength(MAX_NOTIFICATION_TITLE_LENGTH)
         self._setup_day_buttons()
-        self.ui.Theme_comboBox.setCurrentText("Dark Mode")
 
         # The Edit button isn't in menu.ui, so it is created here and placed
         # just above the Delete button
         self.Edit_pushButton = QPushButton("Edit Alarm")
         self.Edit_pushButton.setObjectName("Edit_pushButton")
-        self._update_edit_button_icon("System Default")
         self.Edit_pushButton.setMinimumSize(0, 44)
         self.Edit_pushButton.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
         self.ui.sidebarLayout.insertWidget(
@@ -285,7 +283,7 @@ class MainWindow(QMainWindow):
         self.ui.Create_pushButton.clicked.connect(self.handle_save_clicked)
         self.ui.Delete_pushButton.clicked.connect(self.delete_alarm)
         self.Edit_pushButton.clicked.connect(self.handle_edit_alarm)
-        self.ui.Theme_comboBox.currentTextChanged.connect(self.on_theme_changed)
+        self.ui.Theme_comboBox.currentIndexChanged.connect(self.on_theme_changed)
         self.table_model.itemChanged.connect(self.toggle_alarm_state)
 
     def _setup_navigation(self):
@@ -317,27 +315,41 @@ class MainWindow(QMainWindow):
         except OSError:
             return False
 
-    def on_theme_changed(self, selected_text):
-        """Slot function triggered when the user picks a new theme in the combobox."""
-        app_instance = QApplication.instance()
-        load_stylesheet(app_instance, self._stylesheet_for_theme(selected_text))
+    def _setup_theme(self):
+        """Tags each theme option with its key, then applies the starting theme."""
+        for index, theme in enumerate(THEME_KEYS):
+            self.ui.Theme_comboBox.setItemData(index, theme)
+
+        theme = DEFAULT_THEME
+        # Runs before _connect_signals, so this doesn't trigger on_theme_changed
+        self.ui.Theme_comboBox.setCurrentIndex(self.ui.Theme_comboBox.findData(theme))
+        self._apply_theme(theme)
+
+    def on_theme_changed(self, index):
+        """Applies the theme the user picked in the combobox."""
+        self._apply_theme(self.ui.Theme_comboBox.itemData(index))
+
+    def _apply_theme(self, theme):
+        """Applies the stylesheet and the icons for a theme key, all from one decision."""
+        use_dark = self._theme_is_dark(theme)
+        load_stylesheet(
+            QApplication.instance(), DARK_THEME_FILE if use_dark else LIGHT_THEME_FILE
+        )
         self._apply_window_icon()
-        self._update_edit_button_icon(selected_text)
+        self._update_edit_button_icon(use_dark)
 
-    def _update_edit_button_icon(self, theme):
-        """Updates the Edit button icon dynamically based on the current theme."""
-        if theme == "Dark Mode":
-            icon_path = EDIT_WHITE_BUTTON_ICON_FILE
-        if theme == "Light Mode":
-            icon_path = EDIT_BLACK_BUTTON_ICON_FILE
-        if theme == "System Default":
-            icon_path = (
-                EDIT_WHITE_BUTTON_ICON_FILE
-                if self.is_dark_mode()
-                else EDIT_BLACK_BUTTON_ICON_FILE
-            )
+    def _theme_is_dark(self, theme):
+        """Returns True if a theme key means the dark stylesheet."""
+        if theme == "light":
+            return False
+        if theme == "system":
+            return self.is_dark_mode()
+        return True  # "dark", or anything unexpected
 
-        if icon_path and os.path.exists(icon_path):
+    def _update_edit_button_icon(self, use_dark):
+        """Uses the white Edit icon on the dark theme and the black one on the light theme."""
+        icon_path = EDIT_WHITE_BUTTON_ICON_FILE if use_dark else EDIT_BLACK_BUTTON_ICON_FILE
+        if os.path.exists(icon_path):
             self.Edit_pushButton.setIcon(QIcon(icon_path))
 
     # --- System tray ---
@@ -636,16 +648,6 @@ class MainWindow(QMainWindow):
             if os.path.exists(BLACK_ICON_FILE)
             else BLACK_ICON_FALLBACK_FILE
         )
-
-    def _stylesheet_for_theme(self, selected_text):
-        """Maps a theme name from the combobox to its stylesheet file."""
-        if selected_text == "Dark Mode":
-            return DARK_THEME_FILE
-        if selected_text == "Light Mode":
-            return LIGHT_THEME_FILE
-        if selected_text == "System Default":
-            return DARK_THEME_FILE if self.is_dark_mode() else LIGHT_THEME_FILE
-        return DARK_THEME_FILE
 
     def _selected_days(self):
         """Returns the full names of the selected days, in week order."""
