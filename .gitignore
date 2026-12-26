@@ -85,5 +85,6 @@ CMakeLists.txt.user*
 
 *.env
 *.pkl
+*.pkl.tmp
 # Local review notes
 REVIEW_REPORT.md
