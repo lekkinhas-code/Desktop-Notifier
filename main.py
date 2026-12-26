@@ -45,6 +45,9 @@ SM_CXICON = 11  # GetSystemMetrics index for the system's standard icon width
 SINGLE_INSTANCE_MUTEX_NAME = "Global\\DesktopNotifier_SingleInstance_Mutex_Lock"
 # Kept for the app's whole lifetime: Windows releases the mutex when the handle closes
 _APP_MUTEX_HANDLE = None
+# Windows keeps a notification title in a WCHAR[64] buffer: 63 UTF-16 units plus
+# the terminator. Qt silently cuts anything longer, even in the middle of an emoji.
+MAX_NOTIFICATION_TITLE_LENGTH = 63
 
 if IS_WINDOWS:
     import winreg
@@ -86,6 +89,39 @@ def acquire_single_instance_lock():
         return False
 
     return True
+
+
+def drop_broken_characters(text):
+    """
+    Removes half-characters (lone UTF-16 surrogates) from text.
+
+    QLineEdit's length limit can cut an emoji in half when one is typed or pasted
+    at the limit, leaving its first half at the end of the text.
+    """
+    return text.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "ignore")
+
+
+def fit_notification_title(title, max_length=MAX_NOTIFICATION_TITLE_LENGTH):
+    """
+    Shortens a title to fit in a Windows notification, ending it with "…".
+
+    Lengths are counted in UTF-16 units, like Windows does, and the cut never
+    splits a character, so an emoji is either kept whole or dropped. Alarms
+    saved before the name field had a length limit can have longer titles.
+    """
+    title = drop_broken_characters(title)
+    if len(title.encode("utf-16-le")) // 2 <= max_length:
+        return title
+
+    kept = []
+    used = 1  # Leave room for the "…"
+    for char in title:
+        char_length = len(char.encode("utf-16-le")) // 2
+        if used + char_length > max_length:
+            break
+        kept.append(char)
+        used += char_length
+    return "".join(kept).rstrip() + "…"
 
 
 class StatusIconDelegate(QStyledItemDelegate):
@@ -201,6 +237,9 @@ class MainWindow(QMainWindow):
         self.editing_alarm_id = None
 
         self.ui.Alert_timeEdit.setTime(QTime.currentTime())
+        # Longer names would be cut off in the notification. QLineEdit counts
+        # UTF-16 units, the same way Windows does.
+        self.ui.Name_lineEdit.setMaxLength(MAX_NOTIFICATION_TITLE_LENGTH)
         self._setup_day_buttons()
         self.ui.Theme_comboBox.setCurrentText("Dark Mode")
 
@@ -440,7 +479,7 @@ class MainWindow(QMainWindow):
         for alarm in self.alarms:
             if getattr(alarm, "id", None) == self.editing_alarm_id:
                 alarm.time_str = self.ui.Alert_timeEdit.time().toString("HH:mm")
-                alarm.title = self.ui.Name_lineEdit.text().strip() or "Alarm Alert!"
+                alarm.title = self._title_from_form()
                 alarm.days = self._selected_days()
                 # Let the edited alarm fire again today, even if it already went off
                 alarm.last_triggered_date = None
@@ -516,7 +555,7 @@ class MainWindow(QMainWindow):
         # Shown by the tray icon as a native Windows notification. Unlike plyer,
         # this returns straight away, so the window never freezes.
         self.tray_icon.showMessage(
-            alarm.title,
+            fit_notification_title(alarm.title),
             message,
             self._notification_icon(),
             10000,  # Notification disappears after 10 seconds
@@ -640,11 +679,15 @@ class MainWindow(QMainWindow):
 
         self.ui.Create_pushButton.setEnabled(bool(selected))
 
+    def _title_from_form(self):
+        """Returns the name typed in the form, or a default title if it's empty."""
+        return drop_broken_characters(self.ui.Name_lineEdit.text()).strip() or "Alarm Alert!"
+
     def _build_alarm_from_form(self):
         """Creates a new Alarm from the form's current values."""
         return Alarm(
             time_str=self.ui.Alert_timeEdit.time().toString("HH:mm"),
-            title=self.ui.Name_lineEdit.text().strip() or "Alarm Alert!",
+            title=self._title_from_form(),
             days=self._selected_days(),
         )
 
