@@ -27,7 +27,13 @@ Desktop-Notifier/
 ├── alarm_storage.py       # Loads and saves the alarm list
 ├── app_paths.py           # Absolute paths to every file the app uses
 ├── gui.py                 # Generated UI interface from Qt Designer (from UI/menu.ui)
+├── run_tests.py           # Runs every automated test at once
 ├── requirements.txt       # Python dependencies
+├── tests/                 # Automated tests (test_*.py), one file per area
+│   ├── test_alarm_storage.py       # Saving and loading the alarm file safely
+│   ├── test_notification_title.py  # Alarm names fitting in a notification title
+│   ├── test_theme.py               # Windows theme detection and its fallback
+│   └── test_tray_show_window.py    # Reopening the window from the tray
 ├── UI/
 │   ├── menu.ui            # Qt Designer layout
 │   ├── style/             # Dark and light theme stylesheets (.qss)
@@ -68,6 +74,33 @@ To launch the application with the management window and its system tray icon, r
 ```bash
 python main.py
 ```
+
+## Running the Tests
+
+The automated tests live in the `tests/` folder and use Python's built-in `unittest`, so they need nothing beyond `requirements.txt`. To run them all at once:
+
+```bash
+python run_tests.py
+```
+
+It works from any folder, prints `OK` when every test passes and exits with a non-zero code if any fails. Some useful options:
+
+```bash
+python run_tests.py -v           # One line per test instead of one dot
+python run_tests.py -k storage   # Only tests whose name contains "storage"
+python run_tests.py -f           # Stop at the first failure
+```
+
+The tests never open a window or change your saved alarms: the ones that build the main window run Qt off-screen, and the storage tests use a temporary folder.
+
+The plain `unittest` commands also work from the project folder, for example to run a single file:
+
+```bash
+python -m unittest discover -s tests       # All tests
+python -m unittest tests.test_theme        # One file
+```
+
+To add a test, create a `test_*.py` file in `tests/`. `run_tests.py` finds it automatically.
 
 ## Future Updates & Roadmap
 
