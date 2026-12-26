@@ -12,7 +12,7 @@ A sleek, native Windows desktop notification utility built with **Python** and *
 - **Smart Time Synchronization:** The scheduler calculates the exact time left until the next minute, firing notifications right as the clock turns without draining CPU resources.
 - **Missed Alarm Recovery:** If the PC was asleep at an alarm's time, the alarm still goes off when it wakes, marked as missed, as long as it's less than 30 minutes late. Alarms in the hour skipped when the clocks go forward for daylight saving time go off at the jump, and none go off twice when the clocks go back.
 - **Weekly Schedules:** Pick the days each alarm repeats on with a row of day toggles, and turn alarms on or off or edit them at any time.
-- **Dynamic Theme Adaptation:** Automatically reads the Windows Registry to serve a contrasting white icon for Dark Mode or a black icon for Light Mode taskbars, and the window can follow the system theme or use a Dark or Light theme.
+- **Dynamic Theme Adaptation:** Automatically reads the Windows Registry to serve a contrasting white icon for Dark Mode or a black icon for Light Mode taskbars, and the window can follow the system theme or use a Dark or Light theme. The chosen theme is remembered for the next start (Dark until you pick one).
 - **Singleton Lock:** Uses native Windows Mutex controls to prevent accidental duplicate instances of the application.
 
 ---
@@ -33,6 +33,7 @@ Desktop-Notifier/
 │   ├── test_alarm_storage.py       # Saving and loading the alarm file safely
 │   ├── test_notification_title.py  # Alarm names fitting in a notification title
 │   ├── test_theme.py               # Windows theme detection and its fallback
+│   ├── test_theme_settings.py      # Theme, Edit icon and saved theme agreeing
 │   └── test_tray_show_window.py    # Reopening the window from the tray
 ├── UI/
 │   ├── menu.ui            # Qt Designer layout
@@ -44,7 +45,8 @@ Desktop-Notifier/
 ├── audio/
 │   └── alarm_sound.wav    # Custom alert audio file
 └── Alarms/
-    └── alarms.pkl         # Local persistent binary storage file for alerts (created on first save)
+    ├── alarms.pkl         # Local persistent binary storage file for alerts (created on first save)
+    └── settings.ini       # Saved preferences such as the theme (created when you pick one)
 ```
 
 ## Installation & Setup
