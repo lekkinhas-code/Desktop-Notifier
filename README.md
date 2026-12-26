@@ -32,6 +32,7 @@ Desktop-Notifier/
 ├── tests/                 # Automated tests (test_*.py), one file per area
 │   ├── test_alarm_storage.py       # Saving and loading the alarm file safely
 │   ├── test_notification_title.py  # Alarm names fitting in a notification title
+│   ├── test_stylesheet_images.py   # Stylesheet arrows loading from any folder
 │   ├── test_theme.py               # Windows theme detection and its fallback
 │   ├── test_theme_settings.py      # Theme, Edit icon and saved theme agreeing
 │   └── test_tray_show_window.py    # Reopening the window from the tray

@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
     QSizePolicy,
 )
 from PyQt6.QtGui import QStandardItemModel, QStandardItem, QIcon, QCursor, QPixmap
-from PyQt6.QtCore import QTime, qInstallMessageHandler, Qt, QRect, QEvent, QSettings
+from PyQt6.QtCore import QTime, qInstallMessageHandler, Qt, QRect, QEvent, QSettings, QDir
 from gui import Ui_MainWindow
 from alarm_model import Alarm, DEFAULT_DAYS, normalize_days
 from alarm_scheduler import AlarmScheduler
@@ -35,6 +35,7 @@ from app_paths import (
     SOUND_FILE,
     STATUS_OFF_ICON_FILE,
     STATUS_ON_ICON_FILE,
+    UI_IMAGES_DIR,
     WHITE_ICON_FILE,
     WHITE_ICON_FALLBACK_FILE,
     EDIT_BLACK_BUTTON_ICON_FILE,
@@ -748,7 +749,12 @@ def load_stylesheet(app, filename="darkTheme_styles.qss"):
 
     Relative paths are resolved from this script's folder. If the file can't be
     found, the stylesheet is cleared and the default system look is used.
+
+    Images in the stylesheet are written as url("images:<file name>"), which Qt
+    looks up in UI/images, so they load whichever folder the app was started from.
     """
+    QDir.setSearchPaths("images", [UI_IMAGES_DIR])
+
     if os.path.isabs(filename):
         file_path = filename
     else:
