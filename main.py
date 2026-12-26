@@ -364,11 +364,7 @@ class MainWindow(QMainWindow):
         tray_menu = QMenu()
 
         show_action = tray_menu.addAction("Open Notifier Menu")
-        show_action.triggered.connect(self.showNormal)  # Brings window back
-        # Also reset the form's time to now, so a new alarm starts from the current time
-        show_action.triggered.connect(
-            lambda: self.ui.Alert_timeEdit.setTime(QTime.currentTime())
-        )
+        show_action.triggered.connect(self.show_window)
 
         quit_action = tray_menu.addAction("Exit Completely")
         quit_action.triggered.connect(self.completely_quit)  # Closes the app and stops alarms
@@ -384,7 +380,22 @@ class MainWindow(QMainWindow):
     def on_tray_icon_activated(self, reason):
         """Brings the window back up if the user double-clicks the tray icon."""
         if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
-            self.showNormal()
+            self.show_window()
+
+    def show_window(self):
+        """
+        Brings the window back from the tray, in front of other windows.
+
+        Used by both the tray menu and double-clicking the tray icon.
+        """
+        # A new alarm starts from the current time, but an alarm being edited
+        # keeps its own time
+        if self.editing_alarm_id is None:
+            self.ui.Alert_timeEdit.setTime(QTime.currentTime())
+
+        self.showNormal()  # Also restores the window if it was minimized
+        self.raise_()  # Puts it above other windows
+        self.activateWindow()  # Gives it keyboard focus
 
     def closeEvent(self, event):
         """Overrides the 'X' button. Hides the window to the tray instead of closing."""
