@@ -14,7 +14,9 @@ ALARMS_FILE = os.path.join(BASE_DIR, "Alarms", "alarms.pkl")
 # Saved preferences, such as the chosen theme
 SETTINGS_FILE = os.path.join(BASE_DIR, "Alarms", "settings.ini")
 
-# Qt stylesheets for the two themes
+# Qt stylesheets for the two themes. They refer to UI_IMAGES_DIR as "images:",
+# e.g. url("images:up_arrow_white.svg"); load_stylesheet() in main.py sets that up.
+UI_IMAGES_DIR = os.path.join(BASE_DIR, "UI", "images")
 DARK_THEME_FILE = os.path.join(BASE_DIR, "UI", "style", "darkTheme_styles.qss")
 LIGHT_THEME_FILE = os.path.join(BASE_DIR, "UI", "style", "lightTheme_styles.qss")
 

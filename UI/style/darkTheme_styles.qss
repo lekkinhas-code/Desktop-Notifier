@@ -10,6 +10,8 @@
    #F5A623  accent (amber)
    #D98A12  accent hover/pressed
    #E5484D  danger (delete)
+   Images: url("images:<file>") loads UI/images/<file> (see
+   load_stylesheet in main.py), whatever folder the app runs from.
    ========================================================== */
 
 * {
@@ -129,7 +131,7 @@ QTimeEdit::up-button, QTimeEdit::down-button {
 }
 
 QTimeEdit::up-arrow {
-    image: url("Desktop-Notifier/UI/images/up_arrow_white.svg");
+    image: url("images:up_arrow_white.svg");
     background: transparent;
     width: 12px;
     height: 19px;
@@ -138,7 +140,7 @@ QTimeEdit::up-arrow {
 }
 
 QTimeEdit::down-arrow {
-    image: url("Desktop-Notifier/UI/images/down_arrow_white.svg");
+    image: url("images:down_arrow_white.svg");
     background: transparent;
     width: 12px;
     height: 19px;
@@ -342,7 +344,7 @@ QComboBox::drop-down {
 }
 
 QComboBox::down-arrow {
-    image: url("Desktop-Notifier/UI/images/down_arrow_white.svg");
+    image: url("images:down_arrow_white.svg");
     background: transparent;
     width: 15px;
     height: auto;
