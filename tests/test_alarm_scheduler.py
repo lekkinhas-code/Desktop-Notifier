@@ -1,8 +1,10 @@
-"""Check that an alarm set during its own minute goes off right away.
+"""Check that an alarm set during its own minute goes off right away, and
+that alarms follow the PC's time zone when it changes while the app runs.
 
-The scheduler tests use fixed times. The window tests build the real main
-window off-screen with the real clock; the settings file, saving, the sound
-and tray notifications are replaced.
+The scheduler tests use fixed times, apart from the time zone tests that
+change the TZ variable, which use the real clock. The window tests build the
+real main window off-screen with the real clock; the settings file, saving,
+the sound and tray notifications are replaced.
 """
 
 import io
@@ -10,7 +12,7 @@ import os
 import tempfile
 import time
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 # Run Qt without showing anything on screen
@@ -22,7 +24,7 @@ from PyQt6.QtWidgets import QApplication
 import main
 from tests.qt_helpers import delete_now
 from alarm_model import Alarm
-from alarm_scheduler import AlarmScheduler
+from alarm_scheduler import AlarmScheduler, read_time_zone
 
 LOCAL = datetime.now().astimezone().tzinfo
 
@@ -30,6 +32,20 @@ LOCAL = datetime.now().astimezone().tzinfo
 def at(hour, minute, second=0, microsecond=0):
     """A timezone-aware time on Monday 28 December 2026."""
     return datetime(2026, 12, 28, hour, minute, second, microsecond, tzinfo=LOCAL)
+
+
+def at_offset(hours, day, hour, minute, second=0, microsecond=0):
+    """A time in December 2026, in a zone that's this many hours ahead of UTC."""
+    return datetime(
+        2026, 12, day, hour, minute, second, microsecond,
+        tzinfo=timezone(timedelta(hours=hours)),
+    )
+
+
+def wait_if_a_minute_is_about_to_end():
+    """Tests that use the real clock mustn't start in a minute's last 2 seconds."""
+    if datetime.now().second >= 58:
+        time.sleep(60 - datetime.now().second + 0.2)
 
 
 def cp1252_output():
@@ -197,6 +213,133 @@ class UnencodableOutputTests(SchedulerTestCase):
         self.assertTrue(self.scheduler._timer.isActive())
 
 
+class TimeZoneJumpTests(SchedulerTestCase):
+    """The wall clock jumping for daylight saving time or a new time zone (#78).
+
+    Times are fixed, and so is the time zone each check is told the PC uses.
+    Every check is a normal one, a minute after the one before.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.alarms.extend([
+            Alarm("11:00", "11:00"),
+            Alarm("15:00", "15:00"),
+            Alarm("18:20", "18:20"),
+            Alarm("18:45", "18:45"),
+            Alarm("19:01", "19:01"),
+        ])
+
+    def test_moving_to_a_zone_9_hours_ahead_doesnt_ring_every_skipped_alarm(self):
+        # 10:00 in Lisbon, then a minute later 19:01 in Tokyo
+        self.scheduler.check_alarms(at_offset(0, 28, 10, 0, 0, 100_000), "Lisbon")
+        self.scheduler.check_alarms(at_offset(9, 28, 19, 1, 0, 100_000), "Tokyo")
+
+        # Due hours ago, or more than 30 minutes ago, they're skipped; due 16
+        # minutes ago it's missed; due now it rings on time
+        self.assertEqual(self.fired, [("18:45", True), ("19:01", False)])
+
+    def test_moving_to_a_zone_9_hours_behind_rings_alarms_at_their_new_time(self):
+        alarm = Alarm("10:01", "Lisbon morning")
+        self.alarms[:] = [alarm]
+        # 19:00 in Tokyo, then a minute later 10:01 in Lisbon: the wall clock
+        # goes back, and the alarm is due in the first minute after the change
+        self.scheduler.check_alarms(at_offset(9, 28, 19, 0, 0, 100_000), "Tokyo")
+        self.scheduler.check_alarms(at_offset(0, 28, 10, 1, 0, 100_000), "Lisbon")
+        self.scheduler.check_alarms(at_offset(0, 28, 10, 2, 0, 100_000), "Lisbon")
+
+        self.assertEqual(self.fired, [("Lisbon morning", False)])
+
+    def test_the_hour_skipped_for_daylight_saving_time_still_rings_at_the_jump(self):
+        self.alarms[:] = [Alarm("01:30", "Skipped hour")]
+        # 00:59 in winter time, then a minute later 02:00 in summer time
+        self.scheduler.check_alarms(at_offset(0, 28, 0, 59, 0, 100_000), "Lisbon")
+        self.scheduler.check_alarms(at_offset(1, 28, 2, 0, 0, 100_000), "Lisbon")
+
+        self.assertEqual(self.fired, [("Skipped hour", False)])
+
+    def test_the_hour_repeated_for_daylight_saving_time_doesnt_ring_twice(self):
+        self.alarms[:] = [Alarm("01:30", "Repeated hour")]
+        for offset, hour, minute in ((1, 1, 29), (1, 1, 30), (1, 1, 59), (0, 1, 0), (0, 1, 30)):
+            self.scheduler.check_alarms(
+                at_offset(offset, 28, hour, minute, 0, 100_000), "Lisbon"
+            )
+
+        self.assertEqual(self.fired, [("Repeated hour", False)])
+
+    def test_a_pc_that_slept_and_woke_in_another_zone_still_gets_its_missed_alarm(self):
+        # Asleep at 10:00 in Lisbon, awake 12 hours later at 07:00 in Tokyo
+        self.alarms[:] = [Alarm("06:50", "Breakfast"), Alarm("05:00", "Too late")]
+        self.scheduler.check_alarms(at_offset(0, 28, 10, 0, 0, 100_000), "Lisbon")
+        self.scheduler.check_alarms(at_offset(9, 29, 7, 0, 0, 100_000), "Tokyo")
+
+        self.assertEqual(self.fired, [("Breakfast", True)])
+
+
+class TimeZoneChangeTests(SchedulerTestCase):
+    """The scheduler uses the time zone the PC uses now, not the one it started with (#78).
+
+    The time zone is changed with the TZ variable, which the C runtime reads
+    in the same place as the Windows setting, so the PC's own isn't touched.
+    """
+
+    def setUp(self):
+        super().setUp()
+        old_tz = os.environ.get("TZ")
+        self.addCleanup(self.restore_tz, old_tz)
+        wait_if_a_minute_is_about_to_end()
+        os.environ["TZ"] = "UTC0"
+        read_time_zone()
+
+    @staticmethod
+    def restore_tz(old_tz):
+        if old_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old_tz
+        read_time_zone()
+
+    @staticmethod
+    def now_in_tokyo():
+        """The time on the wall clock in Tokyo right now, as "HH:MM"."""
+        return datetime.now(timezone(timedelta(hours=9))).strftime("%H:%M")
+
+    def test_read_time_zone_tells_zones_apart(self):
+        utc = read_time_zone()
+        os.environ["TZ"] = "JST-9"
+
+        self.assertNotEqual(read_time_zone(), utc)
+        self.assertEqual(datetime.now().astimezone().utcoffset(), timedelta(hours=9))
+
+    def test_an_alarm_rings_at_its_time_in_the_new_zone(self):
+        self.scheduler.check_alarms()
+        alarm = Alarm(self.now_in_tokyo(), "Tokyo")
+        self.alarms.append(alarm)
+        os.environ["TZ"] = "JST-9"  # The PC moves to Tokyo time
+
+        self.scheduler.check_alarms()
+
+        self.assertEqual(self.fired, [("Tokyo", False)])
+
+    def test_an_alarm_for_the_old_zones_time_stays_quiet(self):
+        self.scheduler.check_alarms()
+        os.environ["TZ"] = "JST-9"
+        self.alarms.append(Alarm(datetime.now(timezone.utc).strftime("%H:%M"), "UTC"))
+
+        self.scheduler.check_alarms()
+
+        self.assertEqual(self.fired, [])
+
+    def test_an_alarm_created_for_now_in_the_new_zone_rings_at_once(self):
+        self.scheduler.check_alarms()
+        os.environ["TZ"] = "JST-9"
+        alarm = Alarm(self.now_in_tokyo(), "Tokyo")
+
+        self.scheduler.check_alarm_now(alarm)
+
+        self.assertEqual(self.fired, [("Tokyo", False)])
+
+
 class WindowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -216,9 +359,8 @@ class WindowTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.addCleanup(self.app.setStyleSheet, "")
 
-        # These use the real clock: don't start in a minute's last 2 seconds
-        if datetime.now().second >= 58:
-            time.sleep(60 - datetime.now().second + 0.2)
+        # These use the real clock
+        wait_if_a_minute_is_about_to_end()
 
         self.window = main.MainWindow()
         self.addCleanup(delete_now, self.window)
