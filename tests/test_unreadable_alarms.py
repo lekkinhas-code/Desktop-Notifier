@@ -42,6 +42,8 @@ class UnreadableAlarmsTests(unittest.TestCase):
             patch.object(main, "ALARMS_FILE", self.alarms_file),
             patch.object(main, "SETTINGS_FILE", os.path.join(temp_dir.name, "settings.ini")),
             patch.object(main.MainWindow, "_start_scheduler", lambda window: None),
+            # A new alarm for the current minute goes off at once; keep it quiet
+            patch.object(main.MainWindow, "_play_alarm_sound", lambda window: None),
             patch.object(main.QMessageBox, "warning", side_effect=record_warning),
         ):
             patcher.start()
