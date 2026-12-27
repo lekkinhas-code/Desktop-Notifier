@@ -512,7 +512,7 @@ class MainWindow(QMainWindow):
         # None while creating a new alarm; the alarm's id while editing one
         self.editing_alarm_id = None
 
-        self.ui.Alert_timeEdit.setTime(QTime.currentTime())
+        self._set_form_time_to_now()
         # Longer names would be cut off in the notification. QLineEdit counts
         # UTF-16 units, the same way Windows does.
         self.ui.Name_lineEdit.setMaxLength(MAX_NOTIFICATION_TITLE_LENGTH)
@@ -740,10 +740,10 @@ class MainWindow(QMainWindow):
 
         Used by both the tray menu and double-clicking the tray icon.
         """
-        # A new alarm starts from the current time, but an alarm being edited
-        # keeps its own time
-        if self.editing_alarm_id is None:
-            self.ui.Alert_timeEdit.setTime(QTime.currentTime())
+        # A new alarm starts from the current time, unless the user already
+        # picked a time for it; an alarm being edited keeps its own time
+        if self.editing_alarm_id is None and not self._form_time_was_changed():
+            self._set_form_time_to_now()
         # In case a Windows theme change was missed while the window was hidden
         self.follow_windows_theme()
 
@@ -1250,8 +1250,22 @@ class MainWindow(QMainWindow):
         """Clears the form and switches it back to "New Alarm" mode."""
         self.ui.Name_lineEdit.clear()
         self._set_selected_days(DEFAULT_DAYS)
-        self.ui.Alert_timeEdit.setTime(QTime.currentTime())
+        self._set_form_time_to_now()
         self._show_new_alarm_mode()
+
+    def _set_form_time_to_now(self):
+        """
+        Puts the current time in the form, and remembers it.
+
+        show_window() moves an untouched time forward to the time it's opened
+        at, but leaves alone a time the user picked (see _form_time_was_changed).
+        """
+        self.ui.Alert_timeEdit.setTime(QTime.currentTime())
+        self._form_time_set_by_app = self.ui.Alert_timeEdit.time().toString("HH:mm")
+
+    def _form_time_was_changed(self):
+        """Whether the form shows another time than the one the app last put there."""
+        return self.ui.Alert_timeEdit.time().toString("HH:mm") != self._form_time_set_by_app
 
     def _show_new_alarm_mode(self):
         """Leaves edit mode and relabels the form for creating an alarm, keeping its values."""
