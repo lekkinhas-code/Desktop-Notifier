@@ -140,6 +140,27 @@ def _show_already_running_message():
     )
 
 
+def windows_setting_is_dark(value_name):
+    """
+    Returns True if a Windows light/dark setting is set to dark.
+
+    Reads value_name (SystemUsesLightTheme or AppsUseLightTheme) from the
+    current user's Personalize key, where 0 means dark. Falls back to light
+    if the value can't be read. Always returns True on other platforms.
+    """
+    if not IS_WINDOWS:
+        return True
+
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+        ) as key:
+            return winreg.QueryValueEx(key, value_name)[0] == 0
+    except OSError:
+        return False
+
+
 def drop_broken_characters(text):
     """
     Removes half-characters (lone UTF-16 surrogates) from text.
@@ -364,21 +385,23 @@ class MainWindow(QMainWindow):
 
     def is_dark_mode(self):
         """
-        Returns True if Windows is using a dark taskbar (SystemUsesLightTheme == 0).
+        Returns True if Windows is using a dark taskbar.
 
+        This is the "Windows mode" setting (SystemUsesLightTheme == 0), which
+        the tray, window and notification icons must contrast with.
         Always returns True on other platforms.
         """
-        if not IS_WINDOWS:
-            return True
+        return windows_setting_is_dark("SystemUsesLightTheme")
 
-        try:
-            with winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER,
-                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-            ) as key:
-                return winreg.QueryValueEx(key, "SystemUsesLightTheme")[0] == 0
-        except OSError:
-            return False
+    def apps_use_dark_mode(self):
+        """
+        Returns True if Windows is set to show apps in dark mode.
+
+        This is the "app mode" setting (AppsUseLightTheme == 0), which the
+        "System Default" window theme follows. It can differ from the taskbar.
+        Always returns True on other platforms.
+        """
+        return windows_setting_is_dark("AppsUseLightTheme")
 
     def _setup_theme(self):
         """Tags each theme option with its key, then applies the saved theme."""
@@ -410,7 +433,7 @@ class MainWindow(QMainWindow):
         if theme == "light":
             return False
         if theme == "system":
-            return self.is_dark_mode()
+            return self.apps_use_dark_mode()
         return True  # "dark", or anything unexpected
 
     def _update_edit_button_icon(self, use_dark):

@@ -12,7 +12,7 @@ A sleek, native Windows desktop notification utility built with **Python** and *
 - **Smart Time Synchronization:** The scheduler calculates the exact time left until the next minute, firing notifications right as the clock turns without draining CPU resources.
 - **Missed Alarm Recovery:** If the PC was asleep at an alarm's time, the alarm still goes off when it wakes, marked as missed, as long as it's less than 30 minutes late. Alarms in the hour skipped when the clocks go forward for daylight saving time go off at the jump, and none go off twice when the clocks go back.
 - **Weekly Schedules:** Pick the days each alarm repeats on with a row of day toggles, and turn alarms on or off or edit them at any time. Click an alarm's Status toggle, or select it and press Space, to turn it on or off.
-- **Dynamic Theme Adaptation:** Automatically reads the Windows Registry to serve a contrasting white icon for Dark Mode or a black icon for Light Mode taskbars, and the window can follow the system theme or use a Dark or Light theme. The chosen theme is remembered for the next start (Dark until you pick one).
+- **Dynamic Theme Adaptation:** Automatically reads the Windows Registry to serve a contrasting white icon for Dark Mode or a black icon for Light Mode taskbars, and the window can follow Windows' app mode ("System Default") or use a Dark or Light theme. The chosen theme is remembered for the next start (Dark until you pick one).
 - **Singleton Lock:** Uses native Windows Mutex controls to prevent accidental duplicate instances of the application. The lock is per Windows session, so other users signed in on the same PC can run their own copy.
 
 ---

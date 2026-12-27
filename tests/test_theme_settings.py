@@ -45,9 +45,14 @@ class ThemeSettingsTests(unittest.TestCase):
         self.settings_file = os.path.join(temp_dir.name, "Alarms", "settings.ini")
         self.start_patch(patch.object(main, "SETTINGS_FILE", self.settings_file))
 
-        self.windows_is_dark = True
+        # Windows' two settings: "Windows mode" (taskbar) and "app mode" (windows)
+        self.taskbar_is_dark = True
+        self.apps_are_dark = True
         self.start_patch(
-            patch.object(main.MainWindow, "is_dark_mode", lambda window: self.windows_is_dark)
+            patch.object(main.MainWindow, "is_dark_mode", lambda window: self.taskbar_is_dark)
+        )
+        self.start_patch(
+            patch.object(main.MainWindow, "apps_use_dark_mode", lambda window: self.apps_are_dark)
         )
 
         self.stylesheets = []
@@ -89,7 +94,8 @@ class ThemeSettingsTests(unittest.TestCase):
         self.assertEqual(self.edit_icons[-1], edit_icon)
 
     def test_first_start_on_light_windows_uses_dark_theme_with_white_edit_icon(self):
-        self.windows_is_dark = False
+        self.taskbar_is_dark = False
+        self.apps_are_dark = False
         window = self.start_app()
         self.assert_theme(window, "Dark Mode", DARK_THEME_FILE, EDIT_WHITE_BUTTON_ICON_FILE)
         self.assertEqual(len(self.stylesheets), 1)  # No flash of another theme first
@@ -99,23 +105,35 @@ class ThemeSettingsTests(unittest.TestCase):
         window = self.start_app()
         self.assert_theme(window, "Light Mode", LIGHT_THEME_FILE, EDIT_BLACK_BUTTON_ICON_FILE)
 
-    def test_saved_system_theme_follows_windows(self):
+    def test_saved_system_theme_follows_the_app_mode_not_the_taskbar(self):
         self.save_setting("system")
-        for windows_is_dark, stylesheet, edit_icon in [
+        for apps_are_dark, stylesheet, edit_icon in [
             (True, DARK_THEME_FILE, EDIT_WHITE_BUTTON_ICON_FILE),
             (False, LIGHT_THEME_FILE, EDIT_BLACK_BUTTON_ICON_FILE),
         ]:
-            with self.subTest(windows_is_dark=windows_is_dark):
-                self.windows_is_dark = windows_is_dark
+            with self.subTest(apps_are_dark=apps_are_dark):
+                self.apps_are_dark = apps_are_dark
+                self.taskbar_is_dark = not apps_are_dark  # Windows "Custom" mode
                 window = self.start_app()
                 self.assert_theme(window, "System Default", stylesheet, edit_icon)
 
-    def test_picked_system_theme_follows_windows(self):
-        self.windows_is_dark = False
+    def test_picked_system_theme_follows_the_app_mode(self):
+        # The issue's setup: dark taskbar, light apps
+        self.taskbar_is_dark = True
+        self.apps_are_dark = False
         window = self.start_app()
         combo = window.ui.Theme_comboBox
         combo.setCurrentIndex(combo.findText("System Default"))
         self.assert_theme(window, "System Default", LIGHT_THEME_FILE, EDIT_BLACK_BUTTON_ICON_FILE)
+
+    def test_tray_and_window_icons_still_follow_the_taskbar(self):
+        self.save_setting("system")
+        for taskbar_is_dark, icon in [(True, main.WHITE_ICON_FILE), (False, main.BLACK_ICON_FILE)]:
+            with self.subTest(taskbar_is_dark=taskbar_is_dark):
+                self.taskbar_is_dark = taskbar_is_dark
+                self.apps_are_dark = not taskbar_is_dark
+                window = self.start_app()
+                self.assertEqual(window._current_icon_path(), icon)
 
     def test_picked_theme_is_applied_saved_and_used_next_start(self):
         window = self.start_app()
