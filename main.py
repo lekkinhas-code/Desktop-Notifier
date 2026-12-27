@@ -46,7 +46,11 @@ from app_paths import (
 
 IS_WINDOWS = os.name == "nt"
 SM_CXICON = 11  # GetSystemMetrics index for the system's standard icon width
-SINGLE_INSTANCE_MUTEX_NAME = "Global\\DesktopNotifier_SingleInstance_Mutex_Lock"
+# "Local\" limits the lock to the current Windows session, so another user signed
+# in at the same time (fast user switching) can run their own copy
+SINGLE_INSTANCE_MUTEX_NAME = "Local\\DesktopNotifier_SingleInstance_Mutex_Lock"
+ERROR_ACCESS_DENIED = 5
+ERROR_ALREADY_EXISTS = 183
 # Kept for the app's whole lifetime: Windows releases the mutex when the handle closes
 _APP_MUTEX_HANDLE = None
 # Windows keeps a notification title in a WCHAR[64] buffer: 63 UTF-16 units plus
@@ -64,6 +68,7 @@ ALARM_ID_ROLE = Qt.ItemDataRole.UserRole
 if IS_WINDOWS:
     import winreg
     import ctypes
+    from ctypes import wintypes
     import winsound
 
 
@@ -77,30 +82,62 @@ def acquire_single_instance_lock():
     """
     Makes sure only one copy of the app runs at a time.
 
-    Creates a named Windows mutex. If it already exists, another instance is
-    running, so a message box is shown and False is returned.
-    Always returns True on other platforms.
+    Creates a named Windows mutex for the current Windows session. If it already
+    exists, another instance is running, so a message box is shown and False is
+    returned. If the mutex can't be created for another reason, the app starts
+    anyway. Always returns True on other platforms.
     """
     global _APP_MUTEX_HANDLE
 
     if not IS_WINDOWS:
         return True
 
-    _APP_MUTEX_HANDLE = ctypes.windll.kernel32.CreateMutexW(
-        None, False, SINGLE_INSTANCE_MUTEX_NAME
-    )
-    last_error = ctypes.windll.kernel32.GetLastError()
+    kernel32 = _load_kernel32()
+    handle = kernel32.CreateMutexW(None, False, SINGLE_INSTANCE_MUTEX_NAME)
+    # Saved by ctypes right after the call, so nothing in between can overwrite it
+    last_error = ctypes.get_last_error()
 
-    if last_error == 183:  # ERROR_ALREADY_EXISTS
-        ctypes.windll.user32.MessageBoxW(
-            None,
-            "Desktop Notifier is already running.\n\nCheck the system tray near the clock.",
-            "App Already Open",
-            0x30,  # MB_ICONWARNING
-        )
+    # ERROR_ACCESS_DENIED means the mutex exists but this process may not open
+    # it, e.g. because the running copy was started as administrator
+    if last_error in (ERROR_ALREADY_EXISTS, ERROR_ACCESS_DENIED):
+        if handle:
+            kernel32.CloseHandle(handle)
+        _show_already_running_message()
         return False
 
+    if not handle:
+        # Couldn't check for another copy; starting anyway beats not starting at all
+        print(f"Single-instance lock unavailable (Windows error {last_error}).")
+        return True
+
+    _APP_MUTEX_HANDLE = handle
     return True
+
+
+def _load_kernel32():
+    """
+    Returns kernel32 with CreateMutexW and CloseHandle declared properly.
+
+    use_last_error=True makes ctypes save the Windows error code right after
+    each call, for ctypes.get_last_error(). Declaring the handle types keeps
+    64-bit handles from being cut down to a C int.
+    """
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW.argtypes = (wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR)
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    return kernel32
+
+
+def _show_already_running_message():
+    """Tells the user another copy of the app is already running."""
+    ctypes.windll.user32.MessageBoxW(
+        None,
+        "Desktop Notifier is already running.\n\nCheck the system tray near the clock.",
+        "App Already Open",
+        0x30,  # MB_ICONWARNING
+    )
 
 
 def drop_broken_characters(text):
