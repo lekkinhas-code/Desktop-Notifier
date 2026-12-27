@@ -39,6 +39,7 @@ Desktop-Notifier/
 │   ├── test_delete_confirmation.py   # Deleting an alarm only after confirming, from the button or the Delete key
 │   ├── test_delete_while_editing.py  # Deleting or losing the alarm being edited
 │   ├── test_notification_title.py    # Alarm names fitting in a notification title
+│   ├── test_quit.py                  # Quitting the app running only once, with one warning if alarms weren't saved
 │   ├── test_run_tests.py             # run_tests.py hiding the app's output unless asked to show it
 │   ├── test_save_errors.py           # Failed saves being reported and retried
 │   ├── test_show_running_window.py   # Starting the app again bringing up the running copy's window

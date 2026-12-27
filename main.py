@@ -389,6 +389,8 @@ class MainWindow(QMainWindow):
         # True once the "minimized to the tray" notice was shown this run, so
         # it shows only once even if the settings file can't be saved
         self._tray_notice_shown = False
+        # True once completely_quit() has started, so quitting runs only once
+        self._quitting = False
         self._setup_ui()
         self._setup_table()
         self._setup_form_state()
@@ -686,7 +688,10 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Overrides the 'X' button. Hides the window to the tray instead of closing."""
-        if self.tray_icon.isVisible():
+        if self._quitting:
+            # QApplication.quit() closes every window: let this one close
+            event.accept()
+        elif self.tray_icon.isVisible():
             event.ignore()  # Stop the window from actually closing
             self.hide()  # Hide the window visually
             self._show_tray_notice_once()
@@ -719,6 +724,12 @@ class MainWindow(QMainWindow):
 
     def completely_quit(self):
         """The true exit function, triggered via the tray's right-click menu."""
+        # Runs only once. QApplication.quit() below closes the window, and by
+        # then the tray icon is hidden, so closeEvent would otherwise call this
+        # again; the tray menu can also be used while the warning below is open.
+        if self._quitting:
+            return
+        self._quitting = True
         print("Closing application and stopping alarms...")
 
         self.scheduler.stop()
