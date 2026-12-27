@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QHeaderView,
     QToolTip,
+    QProxyStyle,
 )
 from PyQt6.QtGui import QStandardItemModel, QStandardItem, QIcon, QCursor, QPixmap, QFontMetricsF
 from PyQt6.QtCore import QTime, QTimer, qInstallMessageHandler, Qt, QRect, QSize, QEvent, QSettings, QDir
@@ -405,6 +406,26 @@ class FullTextTooltipDelegate(QStyledItemDelegate):
         # wide doesn't fit in 100 px
         text_width = QFontMetricsF(item.font).horizontalAdvance(item.text)
         return text_width > text_rect.width() - 2 * margin
+
+
+class NoSelectionMarkerStyle(QProxyStyle):
+    """
+    The app's style, without the Windows 11 marker on selected list and table rows.
+
+    Windows 11 marks each selected cell with a small bar in the Windows accent
+    colour, which matches neither theme's amber. The row is drawn as if it
+    weren't selected, so the bar is left out; the stylesheet's selection
+    colour, drawn on top, marks the row as before.
+    """
+
+    def drawPrimitive(self, element, option, painter, widget=None):
+        if (
+            element == QStyle.PrimitiveElement.PE_PanelItemViewRow
+            and option.state & QStyle.StateFlag.State_Selected
+        ):
+            option = QStyleOptionViewItem(option)
+            option.state &= ~QStyle.StateFlag.State_Selected
+        super().drawPrimitive(element, option, painter, widget)
 
 
 class MainWindow(QMainWindow):
@@ -1294,6 +1315,17 @@ def qt_message_filter(msg_type, context, message):
         pass
 
 
+def install_app_style(app):
+    """
+    Wraps the app's style (Windows 11, or one chosen with -style) in
+    NoSelectionMarkerStyle.
+
+    Call it before any stylesheet is set: the stylesheets are drawn on top of
+    the app's style, and once one is set the style no longer reports its name.
+    """
+    app.setStyle(NoSelectionMarkerStyle(app.style().name()))
+
+
 def make_console_output_safe():
     """
     Stops printing from failing on characters the output can't encode.
@@ -1313,6 +1345,7 @@ if __name__ == "__main__":
     make_console_output_safe()
     qInstallMessageHandler(qt_message_filter)  # Install the custom message filter
     app = QApplication(sys.argv)
+    install_app_style(app)
     # If another copy is already running, bring up its window instead
     if not acquire_single_instance_lock():
         hand_over_to_running_copy()
