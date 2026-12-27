@@ -32,6 +32,7 @@ Desktop-Notifier/
 ├── tests/                 # Automated tests (test_*.py), one file per area
 │   ├── test_alarm_lookup.py        # Table actions finding their alarm by id
 │   ├── test_alarm_storage.py       # Saving and loading the alarm file safely
+│   ├── test_delete_while_editing.py  # Deleting or losing the alarm being edited
 │   ├── test_notification_title.py  # Alarm names fitting in a notification title
 │   ├── test_status_toggle.py       # Turning alarms on or off from the table
 │   ├── test_stylesheet_images.py   # Stylesheet arrows loading from any folder
