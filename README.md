@@ -53,6 +53,7 @@ Desktop-Notifier/
 │   ├── test_tray_notice.py           # The "still running in the tray" notice showing only once
 │   ├── test_tray_show_window.py      # Reopening the window from the tray, and the tray icon's tooltip
 │   ├── test_unreadable_alarms.py     # Starting with an alarm file that can't be read
+│   ├── test_window_size.py           # The window never getting too small for its contents
 │   ├── test_windows_theme_changes.py # Following Windows' light/dark switch while running
 │   └── qt_helpers.py                 # Shared test helper that deletes each test's window when it ends
 ├── UI/

@@ -94,7 +94,6 @@ class Ui_MainWindow(object):
         self.Alert_timeEdit.setObjectName("Alert_timeEdit")
         self.formLayout.addWidget(self.Alert_timeEdit)
         self.Days_label = QtWidgets.QLabel(parent=self.formFrame)
-        self.Days_label.setWordWrap(True)
         self.Days_label.setObjectName("Days_label")
         self.formLayout.addWidget(self.Days_label)
         self.daysLayout = QtWidgets.QHBoxLayout()
