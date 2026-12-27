@@ -58,13 +58,69 @@ class AlarmStorageTests(unittest.TestCase):
     def test_failed_replace_keeps_previous_alarms(self):
         alarm_storage.save_alarms([Alarm("07:00", "Wake up")])
 
-        with patch.object(alarm_storage.os, "replace", side_effect=PermissionError("file in use")):
+        with patch.object(
+            alarm_storage.os, "replace", side_effect=PermissionError("file in use")
+        ) as replace, patch.object(alarm_storage.time, "sleep"):
             with self.assertRaises(PermissionError):
                 alarm_storage.save_alarms([Alarm("18:30", "Gym")])
 
+        self.assertEqual(replace.call_count, alarm_storage.REPLACE_ATTEMPTS)
         with open(self.alarms_file, "rb") as file:
             self.assertEqual(titles(pickle.load(file)), ["Wake up"])
         self.assertEqual(self.leftover_files(), [])
+
+    # --- File locked by another program ---
+
+    def test_brief_lock_is_retried_until_it_clears(self):
+        alarm_storage.save_alarms([Alarm("07:00", "Wake up")])
+        real_replace = os.replace
+        failures = [PermissionError("in use"), PermissionError("in use")]
+
+        def replace_after_two_failures(source, target):
+            if failures:
+                raise failures.pop()
+            real_replace(source, target)
+
+        with patch.object(alarm_storage.os, "replace", side_effect=replace_after_two_failures), patch.object(
+            alarm_storage.time, "sleep"
+        ) as sleep:
+            alarm_storage.save_alarms([Alarm("18:30", "Gym")])
+
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(titles(alarm_storage.load_alarms()), ["Gym"])
+        self.assertEqual(self.leftover_files(), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows refuses to replace a file that's open")
+    def test_real_lock_released_during_the_retries(self):
+        alarm_storage.save_alarms([Alarm("07:00", "Wake up")])
+        reader = open(self.alarms_file, "rb")  # Like an antivirus scanning the file
+        self.addCleanup(reader.close)
+
+        # The other program lets go while the save waits between attempts
+        with patch.object(alarm_storage.time, "sleep", side_effect=lambda seconds: reader.close()):
+            alarm_storage.save_alarms([Alarm("18:30", "Gym")])
+
+        self.assertEqual(titles(alarm_storage.load_alarms()), ["Gym"])
+
+    @unittest.skipUnless(os.name == "nt", "Windows refuses to replace a file that's open")
+    def test_real_lock_that_stays_gives_up_and_keeps_the_old_file(self):
+        alarm_storage.save_alarms([Alarm("07:00", "Wake up")])
+        reader = open(self.alarms_file, "rb")
+        self.addCleanup(reader.close)
+
+        with patch.object(alarm_storage.time, "sleep"):
+            with self.assertRaises(PermissionError):
+                alarm_storage.save_alarms([Alarm("18:30", "Gym")])
+
+        reader.close()
+        self.assertEqual(titles(alarm_storage.load_alarms()), ["Wake up"])
+        self.assertEqual(self.leftover_files(), [])
+
+    def test_other_errors_are_not_retried(self):
+        with patch.object(alarm_storage.os, "replace", side_effect=OSError("disk error")) as replace:
+            with self.assertRaises(OSError):
+                alarm_storage.save_alarms([Alarm("07:00", "Wake up")])
+        self.assertEqual(replace.call_count, 1)
 
     # --- Unreadable file ---
 

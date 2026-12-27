@@ -35,6 +35,7 @@ Desktop-Notifier/
 │   ├── test_alarm_storage.py         # Saving and loading the alarm file safely, keeping unreadable ones
 │   ├── test_delete_while_editing.py  # Deleting or losing the alarm being edited
 │   ├── test_notification_title.py    # Alarm names fitting in a notification title
+│   ├── test_save_errors.py           # Failed saves being reported and retried
 │   ├── test_single_instance_lock.py  # Only one copy of the app running per session
 │   ├── test_status_toggle.py         # Turning alarms on or off from the table
 │   ├── test_stylesheet_images.py     # Stylesheet arrows loading from any folder

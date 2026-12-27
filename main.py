@@ -23,7 +23,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
 )
 from PyQt6.QtGui import QStandardItemModel, QStandardItem, QIcon, QCursor, QPixmap
-from PyQt6.QtCore import QTime, qInstallMessageHandler, Qt, QRect, QEvent, QSettings, QDir
+from PyQt6.QtCore import QTime, QTimer, qInstallMessageHandler, Qt, QRect, QEvent, QSettings, QDir
 from gui import Ui_MainWindow
 from alarm_model import Alarm, DEFAULT_DAYS, normalize_days
 from alarm_scheduler import AlarmScheduler
@@ -65,6 +65,8 @@ DEFAULT_THEME = "dark"  # Used until the user picks a theme
 # Each table row stores its alarm's id on the Time cell under this role, so rows
 # are matched to alarms by id rather than by position
 ALARM_ID_ROLE = Qt.ItemDataRole.UserRole
+# How long to wait before retrying a save that failed
+SAVE_RETRY_INTERVAL_MS = 30_000
 
 if IS_WINDOWS:
     import winreg
@@ -270,6 +272,12 @@ class MainWindow(QMainWindow):
         self.alarms = []
         # True when an unreadable alarm file couldn't be moved aside (see load_alarms)
         self._saving_blocked = False
+        # True from a failed save until a save works again (see save_alarms)
+        self._save_failing = False
+        self._save_retry_timer = QTimer(self)
+        self._save_retry_timer.setSingleShot(True)
+        self._save_retry_timer.setInterval(SAVE_RETRY_INTERVAL_MS)
+        self._save_retry_timer.timeout.connect(self.save_alarms)
         self._setup_ui()
         self._setup_table()
         self._setup_form_state()
@@ -543,6 +551,15 @@ class MainWindow(QMainWindow):
         print("Closing application and stopping alarms...")
 
         self.scheduler.stop()
+        # Last chance for changes a failed save is still holding in memory
+        if self._save_failing and not self.save_alarms():
+            QMessageBox.warning(
+                self,
+                "Alarms not saved",
+                "Your latest changes to the alarms couldn't be saved, so they'll be "
+                f"missing next time the app starts.\n\nAlarm file:\n{ALARMS_FILE}",
+            )
+        self._save_retry_timer.stop()
         self.tray_icon.hide()  # Remove the icon from the system tray
         QApplication.quit()  # Shut down the entire PyQt app
 
@@ -635,14 +652,52 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, "Saved alarms couldn't be read", text)
 
     def save_alarms(self):
-        """Writes self.alarms to disk, logging (not raising) any error."""
+        """
+        Writes self.alarms to disk. Returns True if they were saved.
+
+        A failed save is never silent: the user gets a tray notification
+        (once per problem) and the save is retried every SAVE_RETRY_INTERVAL_MS
+        until it works. The alarms stay in memory meanwhile, and every later
+        change saves the whole list again too.
+        """
         if self._saving_blocked:
             print("Storage: not saving, so the unreadable alarm file isn't overwritten.")
-            return
+            return False
         try:
             save_alarms(self.alarms)
         except Exception as error:
             print(f"Storage error: {error}")
+            self._on_save_failed(error)
+            return False
+
+        self._save_retry_timer.stop()
+        if self._save_failing:
+            self._save_failing = False
+            self.tray_icon.showMessage(
+                "Alarms saved",
+                "Your alarms were saved after all.",
+                QSystemTrayIcon.MessageIcon.Information,
+                5000,
+            )
+        return True
+
+    def _on_save_failed(self, error):
+        """Tells the user about the first failed save in a row and schedules a retry."""
+        self._save_retry_timer.start()
+        if self._save_failing:
+            return  # Already told them about this problem
+        self._save_failing = True
+        reason = (
+            "Another program is using the alarm file."
+            if isinstance(error, PermissionError)
+            else f"{type(error).__name__}: {error}"
+        )
+        self.tray_icon.showMessage(
+            "Couldn't save your alarms",
+            f"{reason} Your changes are kept, and the app will keep trying to save them.",
+            QSystemTrayIcon.MessageIcon.Warning,
+            10000,
+        )
 
     def update_table_display(self):
         """Rebuilds every table row from self.alarms."""
