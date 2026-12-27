@@ -11,7 +11,7 @@ A sleek, native Windows desktop notification utility built with **Python** and *
 - **Native Notifications:** Alarms show up as native Windows notifications through the tray icon, without ever freezing the window.
 - **Smart Time Synchronization:** The scheduler calculates the exact time left until the next minute, firing notifications right as the clock turns without draining CPU resources.
 - **Missed Alarm Recovery:** If the PC was asleep at an alarm's time, the alarm still goes off when it wakes, marked as missed, as long as it's less than 30 minutes late. Alarms in the hour skipped when the clocks go forward for daylight saving time go off at the jump, and none go off twice when the clocks go back.
-- **Weekly Schedules:** Pick the days each alarm repeats on with a row of day toggles, and turn alarms on or off or edit them at any time.
+- **Weekly Schedules:** Pick the days each alarm repeats on with a row of day toggles, and turn alarms on or off or edit them at any time. Click an alarm's Status toggle, or select it and press Space, to turn it on or off.
 - **Dynamic Theme Adaptation:** Automatically reads the Windows Registry to serve a contrasting white icon for Dark Mode or a black icon for Light Mode taskbars, and the window can follow the system theme or use a Dark or Light theme. The chosen theme is remembered for the next start (Dark until you pick one).
 - **Singleton Lock:** Uses native Windows Mutex controls to prevent accidental duplicate instances of the application. The lock is per Windows session, so other users signed in on the same PC can run their own copy.
 
@@ -29,17 +29,18 @@ Desktop-Notifier/
 ├── gui.py                 # Generated UI interface from Qt Designer (from UI/menu.ui)
 ├── run_tests.py           # Runs every automated test at once
 ├── requirements.txt       # Python dependencies
+├── pyproject.toml         # Project name, version and required Python version
 ├── tests/                 # Automated tests (test_*.py), one file per area
-│   ├── test_alarm_lookup.py        # Table actions finding their alarm by id
-│   ├── test_alarm_storage.py       # Saving and loading the alarm file safely
+│   ├── test_alarm_lookup.py          # Table actions finding their alarm by id
+│   ├── test_alarm_storage.py         # Saving and loading the alarm file safely
 │   ├── test_delete_while_editing.py  # Deleting or losing the alarm being edited
-│   ├── test_notification_title.py  # Alarm names fitting in a notification title
+│   ├── test_notification_title.py    # Alarm names fitting in a notification title
 │   ├── test_single_instance_lock.py  # Only one copy of the app running per session
-│   ├── test_status_toggle.py       # Turning alarms on or off from the table
-│   ├── test_stylesheet_images.py   # Stylesheet arrows loading from any folder
-│   ├── test_theme.py               # Windows theme detection and its fallback
-│   ├── test_theme_settings.py      # Theme, Edit icon and saved theme agreeing
-│   └── test_tray_show_window.py    # Reopening the window from the tray
+│   ├── test_status_toggle.py         # Turning alarms on or off from the table
+│   ├── test_stylesheet_images.py     # Stylesheet arrows loading from any folder
+│   ├── test_theme.py                 # Windows theme detection and its fallback
+│   ├── test_theme_settings.py        # Theme, Edit icon and saved theme agreeing
+│   └── test_tray_show_window.py      # Reopening the window from the tray
 ├── UI/
 │   ├── menu.ui            # Qt Designer layout
 │   ├── style/             # Dark and light theme stylesheets (.qss)
