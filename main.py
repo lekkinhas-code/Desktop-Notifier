@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import (
     QMenu,
     QAbstractItemView,
     QStyledItemDelegate,
+    QStyleOptionViewItem,
     QStyle,
     QPushButton,
     QSizePolicy,
@@ -135,47 +136,66 @@ class StatusIconDelegate(QStyledItemDelegate):
     """
     Draws the on/off toggle in the table's Status column and flips it on click.
 
-    The alarm's active state is stored in the cell's UserRole data.
+    The alarm's active state is stored in the cell's UserRole data, and it is the
+    only thing a toggle changes, so the model emits itemChanged once and
+    MainWindow.toggle_alarm_state saves once.
     """
+
+    TOGGLE_WIDTH = 35
+    TOGGLE_HEIGHT = 19
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.on_icon = QIcon(STATUS_ON_ICON_FILE)
         self.off_icon = QIcon(STATUS_OFF_ICON_FILE)
 
+    @classmethod
+    def toggle_rect(cls, cell_rect):
+        """Returns where the toggle is drawn: a fixed-size rect centred in the cell."""
+        rect = QRect(0, 0, cls.TOGGLE_WIDTH, cls.TOGGLE_HEIGHT)
+        rect.moveCenter(cell_rect.center())
+        return rect
+
+    @staticmethod
+    def toggle(model, index):
+        """Flips the alarm's active state with a single change to the model."""
+        active = bool(index.data(Qt.ItemDataRole.UserRole))
+        model.setData(index, not active, Qt.ItemDataRole.UserRole)
+
     def paint(self, painter, option, index):
-        """Draws the cell background and a centred on/off toggle icon."""
+        """Draws the cell background like every other cell, then the toggle icon."""
+        # Let the style draw the background, so the alternating row colours,
+        # selection and the stylesheet apply here as in the other columns
+        background = QStyleOptionViewItem(option)
+        self.initStyleOption(background, index)
+        style = background.widget.style() if background.widget else QApplication.style()
+        style.drawPrimitive(
+            QStyle.PrimitiveElement.PE_PanelItemViewItem, background, painter, background.widget
+        )
+
         active = bool(index.data(Qt.ItemDataRole.UserRole))
         icon = self.on_icon if active else self.off_icon
-
-        painter.save()
-        painter.fillRect(option.rect, option.palette.base())
-        if option.state & QStyle.StateFlag.State_Selected:
-            painter.fillRect(option.rect, option.palette.highlight())
-
-        # Fixed 35x19 toggle size, centred in the cell
-        icon_rect = QRect(option.rect)
-        icon_rect.setWidth(35)
-        icon_rect.setHeight(19)
-        icon_rect.moveCenter(option.rect.center())
-        icon.paint(painter, icon_rect)
-        painter.restore()
+        icon.paint(painter, self.toggle_rect(option.rect))
 
     def editorEvent(self, event, model, option, index):
-        """Flips the alarm's active state when the Status cell is clicked."""
-        if event.type() == QEvent.Type.MouseButtonRelease and index.column() == 2:
-            current = bool(index.data(Qt.ItemDataRole.UserRole))
-            new_state = not current
-            # Updating the model emits itemChanged, which MainWindow.toggle_alarm_state
-            # uses to save the new state.
-            model.setData(index, new_state, Qt.ItemDataRole.UserRole)
-            model.setData(
-                index,
-                STATUS_ON_ICON_FILE if new_state else STATUS_OFF_ICON_FILE,
-                Qt.ItemDataRole.DecorationRole,
-            )
-            model.setData(index, "", Qt.ItemDataRole.DisplayRole)
-            return True
+        """
+        Flips the toggle when it is clicked with the left mouse button.
+
+        Both the press and the release must be on the toggle itself, so right and
+        middle clicks, clicks elsewhere in the cell and drags that start somewhere
+        else do nothing. A double-click counts as two clicks, like a checkbox.
+        """
+        if (
+            event.type() == QEvent.Type.MouseButtonRelease
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            toggle_rect = self.toggle_rect(option.rect)
+            pressed_at = event.points()[0].pressPosition().toPoint()
+            if toggle_rect.contains(event.position().toPoint()) and toggle_rect.contains(
+                pressed_at
+            ):
+                self.toggle(model, index)
+                return True
         return super().editorEvent(event, model, option, index)
 
 
@@ -232,6 +252,8 @@ class MainWindow(QMainWindow):
         self.ui.Alert_tableView.setAlternatingRowColors(True)
         self.ui.Alert_tableView.horizontalHeader().setStretchLastSection(True)
         self.ui.Alert_tableView.verticalHeader().setVisible(False)
+        # Lets Space flip the selected alarm's toggle (see eventFilter)
+        self.ui.Alert_tableView.installEventFilter(self)
 
     def _setup_form_state(self):
         """Sets the form's starting values and adds the Edit button to the sidebar."""
@@ -459,6 +481,27 @@ class MainWindow(QMainWindow):
 
     # --- Alarm list ---
 
+    def eventFilter(self, watched, event):
+        """Space on the alarm table turns the selected alarm on or off."""
+        if (
+            watched is self.ui.Alert_tableView
+            and event.type() == QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Space
+            and not event.isAutoRepeat()  # Holding Space flips it only once
+            and self.toggle_selected_alarm()
+        ):
+            return True
+        return super().eventFilter(watched, event)
+
+    def toggle_selected_alarm(self):
+        """Flips the Status toggle of the selected alarm. Returns False if none is selected."""
+        selected_rows = self.ui.Alert_tableView.selectionModel().selectedRows()
+        if not selected_rows:
+            return False
+        status_index = self.table_model.index(selected_rows[0].row(), 2)
+        StatusIconDelegate.toggle(self.table_model, status_index)
+        return True
+
     def toggle_alarm_state(self, item):
         """Saves an alarm's new on/off state after its Status toggle is clicked."""
         if item.column() != 2:
@@ -491,13 +534,10 @@ class MainWindow(QMainWindow):
         for alarm in self.alarms:
             status_item = QStandardItem("")
             status_item.setEditable(False)
-            # Alarms saved before the on/off feature existed have no is_active
+            # Alarms saved before the on/off feature existed have no is_active.
+            # StatusIconDelegate draws the toggle from this value.
             is_active = getattr(alarm, "is_active", True)
             status_item.setData(is_active, Qt.ItemDataRole.UserRole)
-            status_item.setData(
-                STATUS_ON_ICON_FILE if is_active else STATUS_OFF_ICON_FILE,
-                Qt.ItemDataRole.DecorationRole,
-            )
 
             self.table_model.appendRow(
                 [QStandardItem(alarm.time_str), QStandardItem(alarm.title), status_item]
