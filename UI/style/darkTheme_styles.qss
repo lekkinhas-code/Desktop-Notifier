@@ -440,6 +440,11 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
 }
 
+/* The empty track around the handle: without a background Qt fills it with a dotted pattern */
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+    background: none;
+}
+
 QScrollBar:horizontal {
     background: transparent;
     height: 10px;
@@ -454,6 +459,11 @@ QScrollBar::handle:horizontal {
 
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
     width: 0px;
+}
+
+/* The empty track around the handle: without a background Qt fills it with a dotted pattern */
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal {
+    background: none;
 }
 
 /* ----------- Table View : for status toggle ----------- */
