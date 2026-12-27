@@ -51,7 +51,7 @@ Desktop-Notifier/
 │   ├── test_theme.py                 # Windows theme detection and its fallback
 │   ├── test_theme_settings.py        # Theme, Edit icon and saved theme agreeing
 │   ├── test_tray_notice.py           # The "still running in the tray" notice showing only once
-│   ├── test_tray_show_window.py      # Reopening the window from the tray
+│   ├── test_tray_show_window.py      # Reopening the window from the tray, and the tray icon's tooltip
 │   ├── test_unreadable_alarms.py     # Starting with an alarm file that can't be read
 │   ├── test_windows_theme_changes.py # Following Windows' light/dark switch while running
 │   └── qt_helpers.py                 # Shared test helper that deletes each test's window when it ends
@@ -100,7 +100,7 @@ python main.py
 
 To start it without a console window, use `pythonw main.py` instead.
 
-The window opens and an icon appears in the system tray, in the hidden icons area next to the clock. Closing the window only hides it there, and your alarms keep going off.
+The window opens and an icon appears in the system tray, in the hidden icons area next to the clock; resting the mouse on it shows "Desktop Notifier". Closing the window only hides it there, and your alarms keep going off.
 
 - **Open the window again:** double-click the tray icon, right-click it and choose **Open Notifier Menu**, or start the app again.
 - **Quit for good:** right-click the tray icon and choose **Exit Completely**. Alarms don't go off while the app is closed.

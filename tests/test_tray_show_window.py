@@ -58,6 +58,22 @@ class ShowWindowTests(unittest.TestCase):
 
         self.assertTrue(sip.isdeleted(menu))
 
+    def test_tray_icon_shows_the_apps_name_as_its_tooltip(self):
+        # The issue (#73): resting the mouse on the icon showed nothing
+        window = self.make_hidden_window()
+
+        self.assertEqual(window.tray_icon.toolTip(), "Desktop Notifier")
+
+    def test_tray_tooltip_stays_when_the_icon_follows_the_windows_theme(self):
+        window = self.make_hidden_window()
+        for taskbar_is_dark in (True, False):
+            with self.subTest(taskbar_is_dark=taskbar_is_dark), patch.object(
+                main.MainWindow, "is_dark_mode", return_value=taskbar_is_dark
+            ):
+                window.follow_windows_theme()
+
+                self.assertEqual(window.tray_icon.toolTip(), "Desktop Notifier")
+
     def test_tray_menu_keeps_time_of_alarm_being_edited(self):
         window = self.make_hidden_window()
         self.start_editing(window, "07:30")

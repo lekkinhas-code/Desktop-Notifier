@@ -49,6 +49,7 @@ from app_paths import (
     EDIT_WHITE_BUTTON_ICON_FILE,
 )
 
+APP_NAME = "Desktop Notifier"
 IS_WINDOWS = os.name == "nt"
 SM_CXICON = 11  # GetSystemMetrics index for the system's standard icon width
 # "Local\" limits the lock to the current Windows session, so another user signed
@@ -248,7 +249,7 @@ def _show_already_running_message():
     """Tells the user another copy of the app is already running."""
     ctypes.windll.user32.MessageBoxW(
         None,
-        "Desktop Notifier is already running.\n\nCheck the system tray near the clock.",
+        f"{APP_NAME} is already running.\n\nCheck the system tray near the clock.",
         "App Already Open",
         0x30,  # MB_ICONWARNING
     )
@@ -696,6 +697,9 @@ class MainWindow(QMainWindow):
         """Creates the hidden tray icon and its right-click menu."""
         self.tray_icon = QSystemTrayIcon(self)
         self._apply_tray_icon()
+        # Shown when the mouse rests on the icon, so it can be told apart from
+        # the other icons in the tray
+        self.tray_icon.setToolTip(APP_NAME)
 
         # Create a right-click context menu for the hidden icon
         # Parented to the window, so it's deleted with it: the tray icon doesn't
@@ -780,7 +784,7 @@ class MainWindow(QMainWindow):
             return
         self._tray_notice_shown = True
         self.tray_icon.showMessage(
-            "Desktop Notifier",
+            APP_NAME,
             "App minimized to hidden icons. Your alarms are still active!",
             QSystemTrayIcon.MessageIcon.Information,
             2000,
