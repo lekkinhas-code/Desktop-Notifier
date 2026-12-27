@@ -1,7 +1,8 @@
 """Check the single-instance lock with real Windows mutexes under a test-only name.
 
-A second Python process plays the second copy of the app. No message box is
-shown: the "already running" message is replaced.
+A second Python process plays the second copy of the app. The lock check
+itself never shows the "already running" message (that's the caller's job,
+see test_show_running_window.py), and these tests check that it doesn't.
 """
 
 import os
@@ -66,9 +67,9 @@ class SingleInstanceLockTests(unittest.TestCase):
         self.assertTrue(main._APP_MUTEX_HANDLE)
         self.assertEqual(self.messages, 0)
 
-    def test_second_copy_is_refused_with_a_message(self):
+    def test_second_copy_is_refused(self):
         self.assertTrue(main.acquire_single_instance_lock())
-        self.assertEqual(self.run_second_copy(), ["message shown", "refused"])
+        self.assertEqual(self.run_second_copy(), ["refused"])
 
     def test_lock_is_free_again_after_the_first_copy_exits(self):
         self.assertTrue(main.acquire_single_instance_lock())
@@ -93,7 +94,7 @@ class SingleInstanceLockTests(unittest.TestCase):
             main, "_APP_MUTEX_HANDLE", main._APP_MUTEX_HANDLE
         ):
             self.assertFalse(main.acquire_single_instance_lock())
-        self.assertEqual(self.messages, 1)
+        self.assertEqual(self.messages, 0)
 
     def test_handles_are_declared_as_windows_handles(self):
         kernel32 = main._load_kernel32()
@@ -109,7 +110,7 @@ class SingleInstanceLockTests(unittest.TestCase):
 
     def test_access_denied_means_another_copy_is_running(self):
         self.assertFalse(self.fail_create_mutex(main.ERROR_ACCESS_DENIED))
-        self.assertEqual(self.messages, 1)
+        self.assertEqual(self.messages, 0)
 
     def test_other_failures_start_the_app_anyway(self):
         ERROR_INVALID_HANDLE = 6

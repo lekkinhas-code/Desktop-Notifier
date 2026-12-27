@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QStandardItemModel, QStandardItem, QIcon, QCursor, QPixmap
 from PyQt6.QtCore import QTime, QTimer, qInstallMessageHandler, Qt, QRect, QEvent, QSettings, QDir
+from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from gui import Ui_MainWindow
 from alarm_model import Alarm, DEFAULT_DAYS, normalize_days
 from alarm_scheduler import AlarmScheduler
@@ -53,6 +54,13 @@ SINGLE_INSTANCE_MUTEX_NAME = "Local\\DesktopNotifier_SingleInstance_Mutex_Lock"
 ERROR_ACCESS_DENIED = 5
 ERROR_ALREADY_EXISTS = 183
 WM_SETTINGCHANGE = 0x001A  # Windows message sent when a system setting changes
+# A second launch asks the running copy to show its window (see
+# start_show_window_server): it sends the request and waits for the reply
+SHOW_WINDOW_SERVER_PREFIX = "DesktopNotifier_ShowWindow"
+SHOW_WINDOW_REQUEST = b"show\n"
+SHOW_WINDOW_REPLY = b"ok\n"
+SHOW_WINDOW_TIMEOUT_MS = 2000
+ASFW_ANY = -1  # AllowSetForegroundWindow: let any process bring a window forward
 # Kept for the app's whole lifetime: Windows releases the mutex when the handle closes
 _APP_MUTEX_HANDLE = None
 # Windows keeps a notification title in a WCHAR[64] buffer: 63 UTF-16 units plus
@@ -89,9 +97,10 @@ def acquire_single_instance_lock():
     Makes sure only one copy of the app runs at a time.
 
     Creates a named Windows mutex for the current Windows session. If it already
-    exists, another instance is running, so a message box is shown and False is
-    returned. If the mutex can't be created for another reason, the app starts
-    anyway. Always returns True on other platforms.
+    exists, another instance is running and False is returned (the caller then
+    hands over to it, see hand_over_to_running_copy). If the mutex can't be
+    created for another reason, the app starts anyway. Always returns True on
+    other platforms.
     """
     global _APP_MUTEX_HANDLE
 
@@ -108,7 +117,6 @@ def acquire_single_instance_lock():
     if last_error in (ERROR_ALREADY_EXISTS, ERROR_ACCESS_DENIED):
         if handle:
             kernel32.CloseHandle(handle)
-        _show_already_running_message()
         return False
 
     if not handle:
@@ -134,6 +142,103 @@ def _load_kernel32():
     kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
     kernel32.CloseHandle.restype = wintypes.BOOL
     return kernel32
+
+
+def hand_over_to_running_copy():
+    """
+    Brings up the window of the copy that's already running.
+
+    Falls back to a message if it doesn't answer, e.g. because it's an older
+    version of the app that doesn't listen for the request.
+    """
+    if not ask_running_copy_to_show_window():
+        _show_already_running_message()
+
+
+def show_window_server_name():
+    """
+    Returns the name the running copy listens on for "show your window" requests.
+
+    Unlike the Local\\ mutex, Windows pipe names are shared by every session on
+    the PC, so the session id keeps copies run by other signed-in users apart.
+    """
+    return f"{SHOW_WINDOW_SERVER_PREFIX}_{_session_id()}"
+
+
+def _session_id():
+    """Returns the current Windows session id (the user id elsewhere), as text."""
+    if not IS_WINDOWS:
+        return str(os.getuid()) if hasattr(os, "getuid") else "0"
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.ProcessIdToSessionId.argtypes = (wintypes.DWORD, ctypes.POINTER(wintypes.DWORD))
+    kernel32.ProcessIdToSessionId.restype = wintypes.BOOL
+    session_id = wintypes.DWORD()
+    if kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session_id)):
+        return str(session_id.value)
+    return "unknown"
+
+
+def start_show_window_server(on_show, parent, name=None):
+    """
+    Listens for "show your window" requests from later launches of the app.
+
+    on_show is called for each request, then the request is answered, so the
+    new copy knows it can exit quietly. Only programs run by the same Windows
+    user can connect. Returns the server, or None if it couldn't start (later
+    launches then show the "already running" message instead).
+    """
+    server = QLocalServer(parent)
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+    if not server.listen(name or show_window_server_name()):
+        print(f"Show-window requests unavailable: {server.errorString()}")
+        server.deleteLater()
+        return None
+    server.newConnection.connect(lambda: _accept_show_requests(server, on_show))
+    return server
+
+
+def _accept_show_requests(server, on_show):
+    """Starts reading the request of each new connection."""
+    while server.hasPendingConnections():
+        socket = server.nextPendingConnection()
+        socket.disconnected.connect(socket.deleteLater)
+        socket.readyRead.connect(lambda socket=socket: _answer_show_request(socket, on_show))
+        _answer_show_request(socket, on_show)  # In case it has already arrived
+
+
+def _answer_show_request(socket, on_show):
+    """Handles a complete request: shows the window and says so."""
+    if not socket.canReadLine():
+        return  # Not all of it yet
+    if bytes(socket.readLine()) == SHOW_WINDOW_REQUEST:
+        on_show()
+        socket.write(SHOW_WINDOW_REPLY)
+    socket.disconnectFromServer()  # Sends any reply first
+
+
+def ask_running_copy_to_show_window(name=None, timeout_ms=SHOW_WINDOW_TIMEOUT_MS):
+    """
+    Asks the copy that's already running to show its window.
+
+    Returns True once it confirms, or False if it can't be reached or doesn't
+    answer within timeout_ms.
+    """
+    socket = QLocalSocket()
+    socket.connectToServer(name or show_window_server_name())
+    if not socket.waitForConnected(timeout_ms):
+        return False
+    if IS_WINDOWS:
+        # Windows only lets the program the user just started bring a window to
+        # the front. Passing that on lets the running copy come forward instead
+        # of just flashing in the taskbar.
+        ctypes.windll.user32.AllowSetForegroundWindow(ASFW_ANY)
+    socket.write(SHOW_WINDOW_REQUEST)
+    socket.flush()
+    reply = b""
+    while not reply.endswith(b"\n") and socket.waitForReadyRead(timeout_ms):
+        reply += bytes(socket.readAll())
+    socket.abort()
+    return reply == SHOW_WINDOW_REPLY
 
 
 def _show_already_running_message():
@@ -1126,13 +1231,16 @@ def qt_message_filter(msg_type, context, message):
 
 if __name__ == "__main__":
     qInstallMessageHandler(qt_message_filter)  # Install the custom message filter
-    # Exit if another copy is already running (the user was already warned)
-    if not acquire_single_instance_lock():
-        sys.exit(0)
     app = QApplication(sys.argv)
+    # If another copy is already running, bring up its window instead
+    if not acquire_single_instance_lock():
+        hand_over_to_running_copy()
+        sys.exit(0)
     # The app lives in the tray, so hiding or closing windows must never quit it;
     # only completely_quit() does
     app.setQuitOnLastWindowClosed(False)
     window = MainWindow()
+    # Lets a later launch bring this window up instead of starting a second copy
+    show_window_server = start_show_window_server(window.show_window, window)
     window.show()
     sys.exit(app.exec())
