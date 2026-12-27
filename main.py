@@ -52,6 +52,7 @@ SM_CXICON = 11  # GetSystemMetrics index for the system's standard icon width
 SINGLE_INSTANCE_MUTEX_NAME = "Local\\DesktopNotifier_SingleInstance_Mutex_Lock"
 ERROR_ACCESS_DENIED = 5
 ERROR_ALREADY_EXISTS = 183
+WM_SETTINGCHANGE = 0x001A  # Windows message sent when a system setting changes
 # Kept for the app's whole lifetime: Windows releases the mutex when the handle closes
 _APP_MUTEX_HANDLE = None
 # Windows keeps a notification title in a WCHAR[64] buffer: 63 UTF-16 units plus
@@ -471,25 +472,46 @@ class MainWindow(QMainWindow):
         if settings.status() != QSettings.Status.NoError:
             print(f"Settings error: could not save the theme to {SETTINGS_FILE}")
 
+    def nativeEvent(self, event_type, message):
+        """
+        Notices when Windows switches between light and dark mode.
+
+        Windows tells every top-level window, hidden ones too, by sending
+        WM_SETTINGCHANGE with the text "ImmersiveColorSet". The app lives in the
+        tray for hours, so without this its icons and "System Default" theme
+        would keep the look they had at startup.
+        """
+        if IS_WINDOWS and bytes(event_type) == b"windows_generic_MSG":
+            msg = wintypes.MSG.from_address(int(message))
+            if (
+                msg.message == WM_SETTINGCHANGE
+                and msg.lParam
+                and ctypes.wstring_at(msg.lParam) == "ImmersiveColorSet"
+            ):
+                self.follow_windows_theme()
+        return super().nativeEvent(event_type, message)
+
+    def follow_windows_theme(self):
+        """
+        Brings everything that depends on the Windows theme up to date.
+
+        The tray and window icons follow the taskbar. The stylesheet and the
+        Edit icon only change if "System Default" is selected; the Dark and
+        Light themes don't depend on Windows.
+        """
+        self._apply_tray_icon()
+        theme = self.ui.Theme_comboBox.currentData()
+        if theme == "system":
+            self._apply_theme(theme)  # Also updates the window icon
+        else:
+            self._apply_window_icon()
+
     # --- System tray ---
 
     def init_system_tray(self):
         """Creates the hidden tray icon and its right-click menu."""
         self.tray_icon = QSystemTrayIcon(self)
-
-        icon_to_use = self._current_icon_path()
-
-        # Load your custom app icon
-        if os.path.exists(icon_to_use):
-            self.tray_icon.setIcon(QIcon(icon_to_use))
-        else:
-            # Fallback to a standard system icon if yours is missing
-            print(f"[Icon Missing] Not found at: {icon_to_use}.")
-            self.tray_icon.setIcon(
-                self.style().standardIcon(
-                    self.style().StandardPixmap.SP_MessageBoxInformation
-                )
-            )
+        self._apply_tray_icon()
 
         # Create a right-click context menu for the hidden icon
         tray_menu = QMenu()
@@ -508,6 +530,18 @@ class MainWindow(QMainWindow):
         # Make the icon visible in the hidden icons area
         self.tray_icon.show()
 
+    def _apply_tray_icon(self):
+        """Sets the tray icon to the variant that contrasts with the taskbar."""
+        icon_to_use = self._current_icon_path()
+        if os.path.exists(icon_to_use):
+            self.tray_icon.setIcon(QIcon(icon_to_use))
+        else:
+            # Fallback to a standard system icon if the app's icon is missing
+            print(f"[Icon Missing] Not found at: {icon_to_use}.")
+            self.tray_icon.setIcon(
+                self.style().standardIcon(self.style().StandardPixmap.SP_MessageBoxInformation)
+            )
+
     def on_tray_icon_activated(self, reason):
         """Brings the window back up if the user double-clicks the tray icon."""
         if reason == QSystemTrayIcon.ActivationReason.DoubleClick:
@@ -523,6 +557,8 @@ class MainWindow(QMainWindow):
         # keeps its own time
         if self.editing_alarm_id is None:
             self.ui.Alert_timeEdit.setTime(QTime.currentTime())
+        # In case a Windows theme change was missed while the window was hidden
+        self.follow_windows_theme()
 
         self.showNormal()  # Also restores the window if it was minimized
         self.raise_()  # Puts it above other windows
