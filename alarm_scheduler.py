@@ -23,6 +23,20 @@ MISSED_ALARM_THRESHOLD = timedelta(seconds=30)
 CHECK_INTERVAL = timedelta(minutes=1)
 
 
+def _log(message):
+    """
+    Prints a scheduler message, dropping it if printing fails.
+
+    Printing can fail, e.g. on an emoji in an alarm name when the output goes
+    to a file that uses the Windows code page. Logging must never stop an
+    alarm from going off, or the checks from running.
+    """
+    try:
+        print(message)
+    except (OSError, ValueError):  # UnicodeEncodeError is a ValueError
+        pass
+
+
 class AlarmScheduler(QObject):
     """Emits alarm_triggered for each alarm that is due, checking at the start of every minute."""
 
@@ -73,7 +87,7 @@ class AlarmScheduler(QObject):
                 self._trigger(alarm, due, missed)
         except Exception as error:
             # A failed check must never stop the checks for good
-            print(f"[Scheduler] Error checking alarms: {error}")
+            _log(f"[Scheduler] Error checking alarms: {error}")
         finally:
             self._last_check = now
             self._schedule_next_check()
@@ -94,18 +108,19 @@ class AlarmScheduler(QObject):
         try:
             due = alarm.occurrence_between(minute_start, wall_now)
         except Exception as error:
-            print(f"[Scheduler] Error checking alarm {getattr(alarm, 'title', alarm)!r}: {error}")
+            _log(f"[Scheduler] Error checking alarm {getattr(alarm, 'title', alarm)!r}: {error}")
             return
         if due is not None:
             self._trigger(alarm, due, missed=False)
 
     def _trigger(self, alarm, due, missed):
         """Marks the alarm as fired for the day it was due and emits alarm_triggered."""
-        label = " (missed)" if missed else ""
-        print(f"[Scheduler] Triggering alarm{label}: {alarm.title}")
         # Mark the day it was due, so it fires only once for that day
         alarm.last_triggered_date = due.strftime("%Y-%m-%d")
+        # Emit before logging, so nothing in the log can hold the alarm back
         self.alarm_triggered.emit(alarm, missed)
+        label = " (missed)" if missed else ""
+        _log(f"[Scheduler] Triggering alarm{label}: {alarm.title}")
 
     def _due_alarms(self, now):
         """
@@ -138,7 +153,7 @@ class AlarmScheduler(QObject):
                 due = alarm.occurrence_between(window_start, wall_now)
             except Exception as error:
                 # One broken alarm must never stop the others from firing
-                print(f"[Scheduler] Error checking alarm {getattr(alarm, 'title', alarm)!r}: {error}")
+                _log(f"[Scheduler] Error checking alarm {getattr(alarm, 'title', alarm)!r}: {error}")
                 continue
             if due is None:
                 continue
