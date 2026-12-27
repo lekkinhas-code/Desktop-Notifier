@@ -7,7 +7,7 @@ A sleek, native Windows desktop notification utility built with **Python** and *
 ## Key Features
 
 - **Single-Process Scheduler:** The alarm checks run on a timer inside the app itself (`alarm_scheduler.py`), so there is no hidden background process to manage, and the alarm list has a single owner that saves every change.
-- **System Tray Integration:** Closing the GUI window minimizes the application directly to the Windows Hidden Icons drawer, keeping it alive out of sight.
+- **System Tray Integration:** Closing the GUI window minimizes the application directly to the Windows Hidden Icons drawer, keeping it alive out of sight. The first time, a notification says the app is still running there; it isn't shown again, so it doesn't fill up the notification center.
 - **Native Notifications:** Alarms show up as native Windows notifications through the tray icon, without ever freezing the window.
 - **Smart Time Synchronization:** The scheduler calculates the exact time left until the next minute, firing notifications right as the clock turns without draining CPU resources. An alarm created or edited for the minute that's running now goes off right away instead of waiting a day.
 - **Missed Alarm Recovery:** If the PC was asleep at an alarm's time, the alarm still goes off when it wakes, marked as missed, as long as it's less than 30 minutes late. Alarms in the hour skipped when the clocks go forward for daylight saving time go off at the jump, and none go off twice when the clocks go back.
@@ -44,6 +44,7 @@ Desktop-Notifier/
 │   ├── test_stylesheet_images.py     # Stylesheet arrows loading from any folder
 │   ├── test_theme.py                 # Windows theme detection and its fallback
 │   ├── test_theme_settings.py        # Theme, Edit icon and saved theme agreeing
+│   ├── test_tray_notice.py           # The "still running in the tray" notice showing only once
 │   ├── test_tray_show_window.py      # Reopening the window from the tray
 │   ├── test_unreadable_alarms.py     # Starting with an alarm file that can't be read
 │   ├── test_windows_theme_changes.py # Following Windows' light/dark switch while running
@@ -60,7 +61,7 @@ Desktop-Notifier/
 └── Alarms/
     ├── alarms.pkl         # Local persistent binary storage file for alerts (created on first save)
     ├── alarms.pkl.unreadable-<date>-<time>  # An alarm file that couldn't be read, kept aside (only if that happens)
-    └── settings.ini       # Saved preferences such as the theme (created when you pick one)
+    └── settings.ini       # Saved preferences such as the theme (created when you pick one or first close the window)
 ```
 
 ## Installation & Setup

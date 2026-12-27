@@ -68,6 +68,8 @@ DEFAULT_THEME = "dark"  # Used until the user picks a theme
 ALARM_ID_ROLE = Qt.ItemDataRole.UserRole
 # How long to wait before retrying a save that failed
 SAVE_RETRY_INTERVAL_MS = 30_000
+# Settings key remembering that the "minimized to the tray" notice was shown
+TRAY_NOTICE_SHOWN_KEY = "trayNoticeShown"
 
 if IS_WINDOWS:
     import winreg
@@ -279,6 +281,9 @@ class MainWindow(QMainWindow):
         self._save_retry_timer.setSingleShot(True)
         self._save_retry_timer.setInterval(SAVE_RETRY_INTERVAL_MS)
         self._save_retry_timer.timeout.connect(self.save_alarms)
+        # True once the "minimized to the tray" notice was shown this run, so
+        # it shows only once even if the settings file can't be saved
+        self._tray_notice_shown = False
         self._setup_ui()
         self._setup_table()
         self._setup_form_state()
@@ -466,11 +471,15 @@ class MainWindow(QMainWindow):
 
     def _save_theme(self, theme):
         """Remembers the theme for the next start, logging (not raising) any error."""
+        self._save_setting("theme", theme, "the theme")
+
+    def _save_setting(self, key, value, description):
+        """Saves one preference to the settings file, logging (not raising) any error."""
         settings = self._settings()
-        settings.setValue("theme", theme)
+        settings.setValue(key, value)
         settings.sync()
         if settings.status() != QSettings.Status.NoError:
-            print(f"Settings error: could not save the theme to {SETTINGS_FILE}")
+            print(f"Settings error: could not save {description} to {SETTINGS_FILE}")
 
     def nativeEvent(self, event_type, message):
         """
@@ -575,19 +584,33 @@ class MainWindow(QMainWindow):
         if self.tray_icon.isVisible():
             event.ignore()  # Stop the window from actually closing
             self.hide()  # Hide the window visually
-
-            # Show a small pop-up bubble letting the user know it's hidden down there
-            self.tray_icon.showMessage(
-                "Desktop Notifier",
-                "App minimized to hidden icons. Your alarms are still active!",
-                QSystemTrayIcon.MessageIcon.Information,
-                2000,
-            )
+            self._show_tray_notice_once()
             print("GUI minimized to system tray. Alarms remain active.")
         else:
             # No tray icon to come back from (e.g. Explorer isn't running), so
             # quit for real instead of leaving an invisible app running
             self.completely_quit()
+
+    def _show_tray_notice_once(self):
+        """
+        Tells the user the app is still running in the tray, the first time only.
+
+        Shown on every close it would pile up in Windows' notification center,
+        among the real alarm notifications. Remembered in the settings file,
+        so it isn't shown again on later starts either.
+        """
+        if self._tray_notice_shown or self._settings().value(
+            TRAY_NOTICE_SHOWN_KEY, False, type=bool
+        ):
+            return
+        self._tray_notice_shown = True
+        self.tray_icon.showMessage(
+            "Desktop Notifier",
+            "App minimized to hidden icons. Your alarms are still active!",
+            QSystemTrayIcon.MessageIcon.Information,
+            2000,
+        )
+        self._save_setting(TRAY_NOTICE_SHOWN_KEY, True, "that the tray notice was shown")
 
     def completely_quit(self):
         """The true exit function, triggered via the tray's right-click menu."""
