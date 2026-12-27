@@ -1,8 +1,9 @@
 """Check what happens to the edit form when the alarm being edited disappears.
 
 Builds the real main window off-screen. The alarm and settings files, the
-scheduler and the warning dialog are replaced, so nothing on disk changes and
-nothing pops up.
+scheduler and the dialogs are replaced, so nothing on disk changes and nothing
+pops up. Deleting is always confirmed (test_delete_confirmation.py covers the
+question itself).
 """
 
 import os
@@ -53,6 +54,7 @@ class DeleteWhileEditingTests(unittest.TestCase):
             patch.object(main.MainWindow, "_play_alarm_sound", lambda window: None),
             patch.object(main.MainWindow, "load_alarms", load_two_alarms),
             patch.object(main.QMessageBox, "warning", side_effect=record_warning),
+            patch.object(main.MainWindow, "_confirm_delete", lambda window, alarm: True),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)

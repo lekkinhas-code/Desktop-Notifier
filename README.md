@@ -11,7 +11,7 @@ A sleek, native Windows desktop notification utility built with **Python** and *
 - **Native Notifications:** Alarms show up as native Windows notifications through the tray icon, without ever freezing the window.
 - **Smart Time Synchronization:** The scheduler calculates the exact time left until the next minute, firing notifications right as the clock turns without draining CPU resources. An alarm created or edited for the minute that's running now goes off right away instead of waiting a day.
 - **Missed Alarm Recovery:** If the PC was asleep at an alarm's time, the alarm still goes off when it wakes, marked as missed, as long as it's less than 30 minutes late. Alarms in the hour skipped when the clocks go forward for daylight saving time go off at the jump, and none go off twice when the clocks go back.
-- **Weekly Schedules:** Pick the days each alarm repeats on with a row of day toggles, and turn alarms on or off or edit them at any time. Click an alarm's Status toggle, or select it and press Space, to turn it on or off.
+- **Weekly Schedules:** Pick the days each alarm repeats on with a row of day toggles, and turn alarms on or off or edit them at any time. Click an alarm's Status toggle, or select it and press Space, to turn it on or off. Deleting an alarm, with the Delete Alarm button or the Delete key, asks first and names the alarm, so a mis-click can't lose it.
 - **Dynamic Theme Adaptation:** Automatically reads the Windows Registry to serve a contrasting white icon for Dark Mode or a black icon for Light Mode taskbars, and the window can follow Windows' app mode ("System Default") or use a Dark or Light theme. The chosen theme is remembered for the next start (Dark until you pick one). When Windows switches between light and dark while the app runs, the icons and the "System Default" theme follow straight away.
 - **Safe Storage:** Alarms are saved to a temporary file that replaces the old one in a single step, so a crash or power cut mid-save can't damage them. If the alarm file can't be read, it's kept aside as `alarms.pkl.unreadable-<date>-<time>` instead of being overwritten, and the app says so. If another program is holding the file and a save fails, the app tells you through a tray notification and keeps retrying until it works.
 - **Singleton Lock:** Uses native Windows Mutex controls to prevent accidental duplicate instances of the application. The lock is per Windows session, so other users signed in on the same PC can run their own copy.
@@ -35,6 +35,7 @@ Desktop-Notifier/
 │   ├── test_alarm_lookup.py          # Table actions finding their alarm by id
 │   ├── test_alarm_scheduler.py       # Alarms set during their own minute going off at once, never twice
 │   ├── test_alarm_storage.py         # Saving and loading the alarm file safely, keeping unreadable ones
+│   ├── test_delete_confirmation.py   # Deleting an alarm only after confirming, from the button or the Delete key
 │   ├── test_delete_while_editing.py  # Deleting or losing the alarm being edited
 │   ├── test_notification_title.py    # Alarm names fitting in a notification title
 │   ├── test_save_errors.py           # Failed saves being reported and retried

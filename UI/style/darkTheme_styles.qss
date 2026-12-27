@@ -276,6 +276,60 @@ QPushButton#Edit_pushButton:pressed {
 
 
 
+/* ---------------- Dialogs (delete confirmation, warnings) ---------------- */
+/* qt_msgbox_label and qt_msgbox_informativelabel are the names Qt gives a
+   QMessageBox's main and secondary text. */
+
+QMessageBox {
+    background-color: #1C1F2B;
+}
+
+QMessageBox QLabel#qt_msgbox_label {
+    color: #EDEFF5;
+}
+
+/* The delete question stands out as the dialog's title */
+QMessageBox#DeleteConfirm_box QLabel#qt_msgbox_label {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+QMessageBox QLabel#qt_msgbox_informativelabel {
+    color: #8A90A3;
+}
+
+QMessageBox QPushButton {
+    background-color: #262A3A;
+    color: #EDEFF5;
+    border: 2px solid #2E3345;
+    min-width: 72px;
+}
+
+QMessageBox QPushButton:hover {
+    border: 2px solid #565C70;
+}
+
+/* The default button (Cancel when deleting): what Enter will press */
+QMessageBox QPushButton:focus {
+    border: 2px solid #F5A623;
+}
+
+QMessageBox QPushButton#ConfirmDelete_pushButton {
+    background-color: transparent;
+    color: #E5484D;
+    border: 2px solid #3B2226;
+}
+
+QMessageBox QPushButton#ConfirmDelete_pushButton:hover,
+QMessageBox QPushButton#ConfirmDelete_pushButton:focus {
+    background-color: rgba(229, 72, 77, 0.12);
+    border: 2px solid #E5484D;
+}
+
+QMessageBox QPushButton#ConfirmDelete_pushButton:pressed {
+    background-color: rgba(229, 72, 77, 0.22);
+}
+
 /* ---------------- Table view (alarm list) ---------------- */
 
 QTableView {
