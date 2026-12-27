@@ -1229,7 +1229,23 @@ def qt_message_filter(msg_type, context, message):
     sys.stderr.write(f"{message}\n")
 
 
+def make_console_output_safe():
+    """
+    Stops printing from failing on characters the output can't encode.
+
+    When the output goes to a file or a pipe, Python writes it in the Windows
+    code page, which has no emoji (e.g. in alarm names). Such characters are
+    written as escapes like \\U0001f48a instead of raising UnicodeEncodeError.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        # The streams are None under pythonw, and replacements may not have reconfigure
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(errors="backslashreplace")
+
+
 if __name__ == "__main__":
+    make_console_output_safe()
     qInstallMessageHandler(qt_message_filter)  # Install the custom message filter
     app = QApplication(sys.argv)
     # If another copy is already running, bring up its window instead

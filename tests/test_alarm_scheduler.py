@@ -5,6 +5,7 @@ window off-screen with the real clock; the settings file, saving, the sound
 and tray notifications are replaced.
 """
 
+import io
 import os
 import tempfile
 import time
@@ -29,6 +30,18 @@ LOCAL = datetime.now().astimezone().tzinfo
 def at(hour, minute, second=0, microsecond=0):
     """A timezone-aware time on Monday 28 December 2026."""
     return datetime(2026, 12, 28, hour, minute, second, microsecond, tzinfo=LOCAL)
+
+
+def cp1252_output():
+    """Output like the app's when it goes to a file: the Windows code page, which has no emoji."""
+    return io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n")
+
+
+class FailingOutput(io.StringIO):
+    """Output whose every write fails, like a pipe that was closed."""
+
+    def write(self, text):
+        raise OSError("The pipe has been ended")
 
 
 class SchedulerTestCase(unittest.TestCase):
@@ -97,6 +110,93 @@ class CheckAlarmNowTests(SchedulerTestCase):
         self.assertEqual(self.fired, [])
 
 
+class UnencodableOutputTests(SchedulerTestCase):
+    """Alarm names the output can't encode never stop alarms (#59).
+
+    The output is only swapped in around the checks: unittest reports
+    failures through sys.stdout when run_tests.py hides output.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.output = cp1252_output()
+
+    def check(self, now):
+        with patch("sys.stdout", self.output):
+            self.scheduler.check_alarms(now)
+
+    def logged(self):
+        self.output.flush()
+        return self.output.buffer.getvalue().decode("cp1252")
+
+    def test_every_alarm_due_in_the_minute_goes_off(self):
+        # The issue's steps: an emoji alarm, and others due in the same minute after it
+        self.alarms.extend([
+            Alarm("10:15", "Take medicine \U0001f48a"),
+            Alarm("10:15", "Water the plants \U0001fab4"),
+            Alarm("10:15", "Stretch"),
+        ])
+
+        self.check(at(10, 15, 0, 100_000))
+
+        self.assertEqual(self.fired, [
+            ("Take medicine \U0001f48a", False),
+            ("Water the plants \U0001fab4", False),
+            ("Stretch", False),
+        ])
+        for alarm in self.alarms:
+            self.assertEqual(alarm.last_triggered_date, "2026-12-28")
+
+    def test_names_the_output_can_encode_are_still_logged(self):
+        self.alarms.extend([Alarm("10:15", "Take medicine \U0001f48a"), Alarm("10:15", "Stretch")])
+
+        self.check(at(10, 15, 0, 100_000))
+
+        self.assertIn("[Scheduler] Triggering alarm: Stretch", self.logged())
+
+    def test_a_missed_alarm_goes_off(self):
+        self.check(at(10, 0, 0, 100_000))
+        self.alarms.append(Alarm("10:15", "Take medicine \U0001f48a"))
+
+        # The PC slept through 10:15 and wakes at 10:20
+        self.check(at(10, 20, 0, 100_000))
+
+        self.assertEqual(self.fired, [("Take medicine \U0001f48a", True)])
+
+    def test_an_alarm_set_during_its_own_minute_goes_off(self):
+        alarm = Alarm("10:15", "Take medicine \U0001f48a")
+        self.alarms.append(alarm)
+
+        with patch("sys.stdout", self.output):
+            self.scheduler.check_alarm_now(alarm, at(10, 15, 30))
+
+        self.assertEqual(self.fired, [("Take medicine \U0001f48a", False)])
+
+    def test_a_broken_alarm_with_an_emoji_name_doesnt_stop_the_others(self):
+        broken = Alarm("10:15", "Broken \U0001f48a")
+        broken.occurrence_between = lambda start, end: 1 / 0
+        self.alarms.extend([broken, Alarm("10:15", "Stretch")])
+
+        self.check(at(10, 15, 0, 100_000))
+
+        self.assertEqual(self.fired, [("Stretch", False)])
+
+    def test_alarms_go_off_when_every_write_fails(self):
+        self.output = FailingOutput()
+        self.alarms.extend([Alarm("10:15", "Take medicine"), Alarm("10:15", "Stretch")])
+
+        self.check(at(10, 15, 0, 100_000))
+
+        self.assertEqual(self.fired, [("Take medicine", False), ("Stretch", False)])
+
+    def test_the_checks_carry_on(self):
+        self.alarms.append(Alarm("10:15", "Take medicine \U0001f48a"))
+
+        self.check(at(10, 15, 0, 100_000))
+
+        self.assertTrue(self.scheduler._timer.isActive())
+
+
 class WindowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -141,6 +241,13 @@ class WindowTests(unittest.TestCase):
 
         self.window.scheduler.check_alarms()  # The next regular check
         self.assertEqual(self.fired, ["Test"])
+
+    def test_creating_an_emoji_alarm_for_now_with_unencodable_output_rings(self):
+        # The issue's steps: this used to close the app
+        with patch("sys.stdout", cp1252_output()):
+            self.save_form("Take medicine \U0001f48a", self.window.ui.Alert_timeEdit.time())
+
+        self.assertEqual(self.fired, ["Take medicine \U0001f48a"])
 
     def test_creating_an_alarm_for_another_time_stays_quiet(self):
         self.save_form("Later", QTime.currentTime().addSecs(2 * 3600))
