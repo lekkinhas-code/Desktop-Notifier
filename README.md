@@ -47,7 +47,7 @@ Desktop-Notifier/
 │   ├── test_status_toggle.py         # Turning alarms on or off from the table
 │   ├── test_stylesheet_images.py     # Stylesheet arrows loading from any folder
 │   ├── test_table_columns.py         # Alarm names getting the table's spare width, toggles always in view
-│   ├── test_table_look.py            # Selected rows and scrollbars following the app's themes, not Windows' accent
+│   ├── test_table_look.py            # Selected rows, scrollbars and the theme dropdown following the app's themes, not Windows' accent
 │   ├── test_theme.py                 # Windows theme detection and its fallback
 │   ├── test_theme_settings.py        # Theme, Edit icon and saved theme agreeing
 │   ├── test_tray_notice.py           # The "still running in the tray" notice showing only once
