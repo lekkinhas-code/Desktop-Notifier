@@ -94,6 +94,13 @@ To launch the application with the management window and its system tray icon, r
 python main.py
 ```
 
+To start it without a console window, use `pythonw main.py` instead.
+
+The window opens and an icon appears in the system tray, in the hidden icons area next to the clock. Closing the window only hides it there, and your alarms keep going off.
+
+- **Open the window again:** double-click the tray icon, right-click it and choose **Open Notifier Menu**, or start the app again.
+- **Quit for good:** right-click the tray icon and choose **Exit Completely**. Alarms don't go off while the app is closed.
+
 ## Running the Tests
 
 The automated tests live in the `tests/` folder and use Python's built-in `unittest`, so they need nothing beyond `requirements.txt`. To run them all at once:
