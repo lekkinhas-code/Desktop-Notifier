@@ -154,6 +154,54 @@ class WindowTests(unittest.TestCase):
 
         self.assertEqual(self.fired, ["Gym"])
 
+    # --- Editing an alarm in the minute it rang (#44) ---
+
+    def ring_then_edit(self):
+        """Creates an alarm that rings right away, then opens it for editing."""
+        self.save_form("Standup", QTime.currentTime())
+        self.assertEqual(self.fired, ["Standup"])
+        self.window.ui.Alert_tableView.selectRow(0)
+        self.window.handle_edit_alarm()
+        return self.window.alarms[0]
+
+    def test_renaming_it_doesnt_ring_again(self):
+        # The issue's steps
+        self.ring_then_edit()
+        self.window.ui.Name_lineEdit.setText("Team standup")
+        self.window.handle_save_clicked()
+
+        self.assertEqual(self.fired, ["Standup"])
+
+    def test_saving_it_unchanged_doesnt_ring_again(self):
+        self.ring_then_edit()
+        self.window.handle_save_clicked()
+        self.assertEqual(self.fired, ["Standup"])
+
+    def test_changing_its_days_doesnt_ring_again(self):
+        alarm = self.ring_then_edit()
+        today = datetime.now().strftime("%A")
+        other_day = next(day for day in main.DEFAULT_DAYS if day != today)
+        self.window.day_buttons[other_day].setChecked(False)
+
+        self.window.handle_save_clicked()
+
+        self.assertNotIn(other_day, alarm.days)
+        self.assertEqual(self.fired, ["Standup"])
+
+    def test_moving_it_to_another_time_lets_it_ring_again_today(self):
+        alarm = self.ring_then_edit()
+        new_time = QTime.currentTime().addSecs(3600)
+        self.window.ui.Alert_timeEdit.setTime(new_time)
+        self.window.handle_save_clicked()
+
+        self.assertIsNone(alarm.last_triggered_date)
+        # When the new time comes round today, it rings
+        at_new_time = datetime.now().astimezone().replace(
+            hour=new_time.hour(), minute=new_time.minute(), second=30
+        )
+        self.window.scheduler.check_alarm_now(alarm, at_new_time)
+        self.assertEqual(self.fired, ["Standup", "Standup"])
+
 
 if __name__ == "__main__":
     unittest.main()
