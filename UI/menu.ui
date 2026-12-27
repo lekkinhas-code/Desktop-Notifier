@@ -230,9 +230,6 @@
                                                     <property name="text">
                                                         <string>What days should the alarm go off?</string>
                                                     </property>
-                                                    <property name="wordWrap">
-                                                        <bool>true</bool>
-                                                    </property>
                                                 </widget>
                                             </item>
                                             <item>

@@ -465,6 +465,22 @@ class MainWindow(QMainWindow):
         """Builds the widgets generated from UI/menu.ui (see gui.py)."""
         self.ui = Ui_MainWindow()
         self.ui.setupUi(self)
+        # The smallest size menu.ui allows; see _fit_minimum_size_to_layout
+        self._designed_minimum_size = self.minimumSize()
+
+    def _fit_minimum_size_to_layout(self):
+        """
+        Keeps the window from getting smaller than its contents need.
+
+        menu.ui's minimum size is smaller than the layout needs with the
+        stylesheet's fonts and padding, and Qt lets an explicit minimum win,
+        squeezing the form below it. The layout's needs change as the window
+        is shown and when the theme or any text changes, so this runs each
+        time the layout is recalculated (see event).
+        The form's labels don't wrap: Qt leaves a wrapped label's extra lines
+        out of the minimum, so the form would be squeezed again.
+        """
+        self.setMinimumSize(self._designed_minimum_size.expandedTo(self.minimumSizeHint()))
 
     def _apply_window_icon(self):
         """Sets the window icon to the variant that matches the Windows theme."""
@@ -754,6 +770,13 @@ class MainWindow(QMainWindow):
         self.showNormal()  # Also restores the window if it was minimized
         self.raise_()  # Puts it above other windows
         self.activateWindow()  # Gives it keyboard focus
+
+    def event(self, event):
+        """Fits the minimum size to the contents whenever the layout is recalculated."""
+        handled = super().event(event)
+        if event.type() == QEvent.Type.LayoutRequest:
+            self._fit_minimum_size_to_layout()
+        return handled
 
     def closeEvent(self, event):
         """Overrides the 'X' button. Hides the window to the tray instead of closing."""
