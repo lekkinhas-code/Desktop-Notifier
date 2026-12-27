@@ -21,9 +21,11 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QMessageBox,
+    QHeaderView,
+    QToolTip,
 )
-from PyQt6.QtGui import QStandardItemModel, QStandardItem, QIcon, QCursor, QPixmap
-from PyQt6.QtCore import QTime, QTimer, qInstallMessageHandler, Qt, QRect, QEvent, QSettings, QDir
+from PyQt6.QtGui import QStandardItemModel, QStandardItem, QIcon, QCursor, QPixmap, QFontMetricsF
+from PyQt6.QtCore import QTime, QTimer, qInstallMessageHandler, Qt, QRect, QSize, QEvent, QSettings, QDir
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from gui import Ui_MainWindow
 from alarm_model import Alarm, DEFAULT_DAYS, normalize_days
@@ -316,6 +318,8 @@ class StatusIconDelegate(QStyledItemDelegate):
 
     TOGGLE_WIDTH = 35
     TOGGLE_HEIGHT = 19
+    # Space on each side of the toggle, so the column isn't cramped
+    TOGGLE_MARGIN = 12
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -350,6 +354,10 @@ class StatusIconDelegate(QStyledItemDelegate):
         icon = self.on_icon if active else self.off_icon
         icon.paint(painter, self.toggle_rect(option.rect))
 
+    def sizeHint(self, option, index):
+        """Wide enough for the toggle, so the Status column can be sized to fit it."""
+        return QSize(self.TOGGLE_WIDTH + 2 * self.TOGGLE_MARGIN, self.TOGGLE_HEIGHT)
+
     def editorEvent(self, event, model, option, index):
         """
         Flips the toggle when it is clicked with the left mouse button.
@@ -370,6 +378,33 @@ class StatusIconDelegate(QStyledItemDelegate):
                 self.toggle(model, index)
                 return True
         return super().editorEvent(event, model, option, index)
+
+
+class FullTextTooltipDelegate(QStyledItemDelegate):
+    """Shows a cell's full text as a tooltip when it's too long to fit and is cut off."""
+
+    def helpEvent(self, event, view, option, index):
+        """Shows the tooltip when the mouse rests on a cut-off cell, and hides it otherwise."""
+        if event.type() == QEvent.Type.ToolTip:
+            if self.is_cut_off(option, index):
+                QToolTip.showText(event.globalPos(), index.data(), view)
+            else:
+                QToolTip.hideText()
+            return True
+        return super().helpEvent(event, view, option, index)
+
+    def is_cut_off(self, option, index):
+        """Whether the cell's text is too wide for the space the style draws it in."""
+        item = QStyleOptionViewItem(option)
+        self.initStyleOption(item, index)
+        style = item.widget.style() if item.widget else QApplication.style()
+        text_rect = style.subElementRect(QStyle.SubElement.SE_ItemViewItemText, item, item.widget)
+        # The style keeps this margin on each side of the text (see QCommonStyle)
+        margin = style.pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin, None, item.widget) + 1
+        # Measured in fractions of a pixel, as the style does: a name 100.1 px
+        # wide doesn't fit in 100 px
+        text_width = QFontMetricsF(item.font).horizontalAdvance(item.text)
+        return text_width > text_rect.width() - 2 * margin
 
 
 class MainWindow(QMainWindow):
@@ -424,6 +459,9 @@ class MainWindow(QMainWindow):
         self.table_model.setHorizontalHeaderLabels(["Time", "Alarm Name", "Status"])
         self.ui.Alert_tableView.setModel(self.table_model)
         self.ui.Alert_tableView.setItemDelegateForColumn(
+            1, FullTextTooltipDelegate(self.ui.Alert_tableView)
+        )
+        self.ui.Alert_tableView.setItemDelegateForColumn(
             2, StatusIconDelegate(self.ui.Alert_tableView)
         )
         # Read-only table where clicking selects a whole row, one at a time
@@ -437,7 +475,13 @@ class MainWindow(QMainWindow):
             QAbstractItemView.SelectionBehavior.SelectRows
         )
         self.ui.Alert_tableView.setAlternatingRowColors(True)
-        self.ui.Alert_tableView.horizontalHeader().setStretchLastSection(True)
+        # The name takes all the spare width, and Time and Status only what
+        # they need, so the toggles stay in view even at the smallest size
+        header = self.ui.Alert_tableView.horizontalHeader()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.ui.Alert_tableView.verticalHeader().setVisible(False)
         # Lets Space flip the selected alarm's toggle and Delete delete it (see eventFilter)
         self.ui.Alert_tableView.installEventFilter(self)
