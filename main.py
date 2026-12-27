@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QStyle,
     QPushButton,
     QSizePolicy,
+    QMessageBox,
 )
 from PyQt6.QtGui import QStandardItemModel, QStandardItem, QIcon, QCursor, QPixmap
 from PyQt6.QtCore import QTime, qInstallMessageHandler, Qt, QRect, QEvent, QSettings, QDir
@@ -522,7 +523,12 @@ class MainWindow(QMainWindow):
         Looks it up by the id stored on the row's Time cell rather than by
         position, so it stays right if the table is ever sorted or filtered.
         """
-        alarm_id = self.table_model.index(row, 0).data(ALARM_ID_ROLE)
+        return self._alarm_by_id(self.table_model.index(row, 0).data(ALARM_ID_ROLE))
+
+    def _alarm_by_id(self, alarm_id):
+        """Returns the alarm with this id, or None if there is none."""
+        if alarm_id is None:
+            return None
         return next((alarm for alarm in self.alarms if alarm.id == alarm_id), None)
 
     def _selected_alarm(self):
@@ -567,25 +573,47 @@ class MainWindow(QMainWindow):
         self._persist_alarm_changes(reset_form=True)
 
     def delete_alarm(self):
-        """Deletes the alarm selected in the table."""
+        """
+        Deletes the alarm selected in the table.
+
+        If it is the alarm being edited, the form also leaves edit mode, so
+        "Update Alarm" can't silently update an alarm that no longer exists.
+        """
         alarm = self._selected_alarm()
         if alarm is not None:
             self.alarms.remove(alarm)
-            self._persist_alarm_changes()
+            self._persist_alarm_changes(reset_form=alarm.id == self.editing_alarm_id)
 
     def update_alarm(self):
         """Saves the form's values over the alarm being edited and leaves edit mode."""
-        for alarm in self.alarms:
-            if getattr(alarm, "id", None) == self.editing_alarm_id:
-                alarm.time_str = self.ui.Alert_timeEdit.time().toString("HH:mm")
-                alarm.title = self._title_from_form()
-                alarm.days = self._selected_days()
-                # Let the edited alarm fire again today, even if it already went off
-                alarm.last_triggered_date = None
-                break
+        alarm = self._alarm_by_id(self.editing_alarm_id)
+        if alarm is None:
+            self._warn_edited_alarm_missing()
+            return
+
+        alarm.time_str = self.ui.Alert_timeEdit.time().toString("HH:mm")
+        alarm.title = self._title_from_form()
+        alarm.days = self._selected_days()
+        # Let the edited alarm fire again today, even if it already went off
+        alarm.last_triggered_date = None
 
         self._persist_alarm_changes(reset_form=True)
-        self.editing_alarm_id = None
+
+    def _warn_edited_alarm_missing(self):
+        """
+        Tells the user the alarm being edited no longer exists.
+
+        The form keeps what they typed and switches to "New Alarm" mode, so the
+        changes can still be saved as a new alarm instead of being lost.
+        """
+        self._show_new_alarm_mode()
+        QMessageBox.warning(
+            self,
+            "Alarm not found",
+            "The alarm you were editing no longer exists, so it couldn't be updated.\n\n"
+            'Your changes are still in the form. Click "Create New Alarm" to save '
+            "them as a new alarm.",
+        )
 
     def handle_save_clicked(self):
         """Handles the Create/Update button: updates in edit mode, otherwise creates."""
@@ -780,6 +808,10 @@ class MainWindow(QMainWindow):
         self.ui.Name_lineEdit.clear()
         self._set_selected_days(DEFAULT_DAYS)
         self.ui.Alert_timeEdit.setTime(QTime.currentTime())
+        self._show_new_alarm_mode()
+
+    def _show_new_alarm_mode(self):
+        """Leaves edit mode and relabels the form for creating an alarm, keeping its values."""
         self.ui.Title_label.setText("New Alarm")
         self.ui.Create_pushButton.setText("Create New Alarm")
         self.Edit_pushButton.setText("Edit Alarm")
