@@ -7,10 +7,17 @@ saves after every change.
 import os
 import pickle
 import tempfile
+import time
 from datetime import datetime
 
 from alarm_model import Alarm
 from app_paths import ALARMS_FILE
+
+# On Windows, replacing the alarm file fails while another program (antivirus,
+# backup, search indexing, OneDrive) has it open. Those locks are usually brief,
+# so the swap is retried a few times before giving up.
+REPLACE_ATTEMPTS = 5
+REPLACE_RETRY_DELAY = 0.1  # Seconds between attempts
 
 
 class UnreadableAlarmsFile(Exception):
@@ -98,10 +105,26 @@ def save_alarms(alarms):
             file.flush()
             os.fsync(file.fileno())
         # Atomic on the same volume: readers see either the old or the new file
-        os.replace(temp_path, ALARMS_FILE)
+        _replace_with_retries(temp_path, ALARMS_FILE)
     except BaseException:
         try:
             os.remove(temp_path)
         except OSError:
             pass
         raise
+
+
+def _replace_with_retries(source, target):
+    """
+    os.replace(source, target), retried while another program has target open.
+
+    Raises the last PermissionError if it's still locked after REPLACE_ATTEMPTS.
+    """
+    for attempt in range(1, REPLACE_ATTEMPTS + 1):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == REPLACE_ATTEMPTS:
+                raise
+            time.sleep(REPLACE_RETRY_DELAY)
