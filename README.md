@@ -45,7 +45,8 @@ Desktop-Notifier/
 │   ├── test_theme_settings.py        # Theme, Edit icon and saved theme agreeing
 │   ├── test_tray_show_window.py      # Reopening the window from the tray
 │   ├── test_unreadable_alarms.py     # Starting with an alarm file that can't be read
-│   └── test_windows_theme_changes.py # Following Windows' light/dark switch while running
+│   ├── test_windows_theme_changes.py # Following Windows' light/dark switch while running
+│   └── qt_helpers.py                 # Shared test helper that deletes each test's window when it ends
 ├── UI/
 │   ├── menu.ui            # Qt Designer layout
 │   ├── style/             # Dark and light theme stylesheets (.qss)

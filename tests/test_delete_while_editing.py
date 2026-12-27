@@ -18,6 +18,7 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 import main
+from tests.qt_helpers import delete_now
 from alarm_model import Alarm
 
 
@@ -57,7 +58,7 @@ class DeleteWhileEditingTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
         self.window = main.MainWindow()
-        self.addCleanup(self.window.deleteLater)
+        self.addCleanup(delete_now, self.window)
         self.addCleanup(self.app.setStyleSheet, "")
         self.window.show()
         QTest.qWaitForWindowExposed(self.window)

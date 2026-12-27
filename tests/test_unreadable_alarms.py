@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import QApplication
 
 import alarm_storage
 import main
+from tests.qt_helpers import delete_now
 
 
 class UnreadableAlarmsTests(unittest.TestCase):
@@ -55,7 +56,7 @@ class UnreadableAlarmsTests(unittest.TestCase):
 
     def start_app(self):
         window = main.MainWindow()
-        self.addCleanup(window.deleteLater)
+        self.addCleanup(delete_now, window)
         return window
 
     def add_alarm(self, window, name):

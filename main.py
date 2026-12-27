@@ -517,7 +517,10 @@ class MainWindow(QMainWindow):
         self._apply_tray_icon()
 
         # Create a right-click context menu for the hidden icon
-        tray_menu = QMenu()
+        # Parented to the window, so it's deleted with it: the tray icon doesn't
+        # take ownership of its menu, and a menu without a parent is freed
+        # whenever Python's garbage collector gets to it
+        tray_menu = QMenu(self)
 
         show_action = tray_menu.addAction("Open Notifier Menu")
         show_action.triggered.connect(self.show_window)

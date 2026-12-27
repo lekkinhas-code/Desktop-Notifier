@@ -17,6 +17,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
 import main
+from tests.qt_helpers import delete_now
 from app_paths import (
     DARK_THEME_FILE,
     EDIT_BLACK_BUTTON_ICON_FILE,
@@ -85,7 +86,7 @@ class ThemeSettingsTests(unittest.TestCase):
         self.stylesheets.clear()
         self.edit_icons.clear()
         window = main.MainWindow()
-        self.addCleanup(window.deleteLater)
+        self.addCleanup(delete_now, window)
         return window
 
     def assert_theme(self, window, combo_text, stylesheet, edit_icon):

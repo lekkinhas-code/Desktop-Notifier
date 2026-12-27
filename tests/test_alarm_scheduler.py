@@ -19,6 +19,7 @@ from PyQt6.QtCore import QTime
 from PyQt6.QtWidgets import QApplication
 
 import main
+from tests.qt_helpers import delete_now
 from alarm_model import Alarm
 from alarm_scheduler import AlarmScheduler
 
@@ -120,7 +121,7 @@ class WindowTests(unittest.TestCase):
             time.sleep(60 - datetime.now().second + 0.2)
 
         self.window = main.MainWindow()
-        self.addCleanup(self.window.deleteLater)
+        self.addCleanup(delete_now, self.window)
         self.window.tray_icon.showMessage = lambda *args: None
         self.fired = []
         self.window.scheduler.alarm_triggered.connect(
