@@ -38,6 +38,7 @@ Desktop-Notifier/
 │   ├── test_delete_confirmation.py   # Deleting an alarm only after confirming, from the button or the Delete key
 │   ├── test_delete_while_editing.py  # Deleting or losing the alarm being edited
 │   ├── test_notification_title.py    # Alarm names fitting in a notification title
+│   ├── test_run_tests.py             # run_tests.py hiding the app's output unless asked to show it
 │   ├── test_save_errors.py           # Failed saves being reported and retried
 │   ├── test_single_instance_lock.py  # Only one copy of the app running per session
 │   ├── test_status_toggle.py         # Turning alarms on or off from the table
@@ -100,12 +101,13 @@ The automated tests live in the `tests/` folder and use Python's built-in `unitt
 python run_tests.py
 ```
 
-It works from any folder, prints `OK` when every test passes and exits with a non-zero code if any fails. Some useful options:
+It works from any folder, prints `OK` when every test passes and exits with a non-zero code if any fails. What the app prints while it's being tested (e.g. `[Scheduler] Triggering alarm: ...`) is hidden for passing tests, so a passing run shows just the summary; a failing test's output is shown with its failure. Some useful options:
 
 ```bash
 python run_tests.py -v           # One line per test instead of one dot
 python run_tests.py -k storage   # Only tests whose name contains "storage"
 python run_tests.py -f           # Stop at the first failure
+python run_tests.py --show-output   # Also show what the app prints during passing tests
 ```
 
 The tests never open a window or change your saved alarms: the ones that build the main window run Qt off-screen, and the storage tests use a temporary folder.
