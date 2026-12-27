@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import QApplication
 
 import alarm_storage
 import main
+from tests.qt_helpers import delete_now
 
 
 class SaveErrorTestCase(unittest.TestCase):
@@ -49,7 +50,7 @@ class SaveErrorTestCase(unittest.TestCase):
         self.addCleanup(self.app.setStyleSheet, "")
 
         self.window = main.MainWindow()
-        self.addCleanup(self.window.deleteLater)
+        self.addCleanup(delete_now, self.window)
         self.window.scheduler = main.AlarmScheduler(lambda: [], parent=self.window)
 
         self.notifications = []

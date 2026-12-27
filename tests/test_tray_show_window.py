@@ -7,10 +7,12 @@ from unittest.mock import patch
 # Run Qt without showing anything on screen
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt6 import sip
 from PyQt6.QtCore import QTime
 from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
 
 import main
+from tests.qt_helpers import delete_now
 from alarm_model import Alarm
 
 
@@ -29,7 +31,7 @@ class ShowWindowTests(unittest.TestCase):
 
     def make_hidden_window(self):
         window = main.MainWindow()
-        self.addCleanup(window.deleteLater)
+        self.addCleanup(delete_now, window)
         window.hide()  # As if closed to the tray
         return window
 
@@ -44,6 +46,17 @@ class ShowWindowTests(unittest.TestCase):
         window.ui.Alert_tableView.selectRow(0)
         window.handle_edit_alarm()
         self.assertEqual(window.ui.Alert_timeEdit.time().toString("HH:mm"), time_str)
+
+    def test_tray_menu_is_deleted_with_the_window(self):
+        # A menu left behind would be freed by Python's garbage collector at
+        # some random moment, which crashed Qt if it was in use just then
+        window = main.MainWindow()
+        menu = window.tray_icon.contextMenu()
+        self.assertIs(menu.parent(), window)
+
+        delete_now(window)
+
+        self.assertTrue(sip.isdeleted(menu))
 
     def test_tray_menu_keeps_time_of_alarm_being_edited(self):
         window = self.make_hidden_window()

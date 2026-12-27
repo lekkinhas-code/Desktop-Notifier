@@ -21,6 +21,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QApplication
 
 import main
+from tests.qt_helpers import delete_now
 from app_paths import (
     EDIT_BLACK_BUTTON_ICON_FILE,
     EDIT_WHITE_BUTTON_ICON_FILE,
@@ -69,7 +70,7 @@ class WindowsThemeChangeTests(unittest.TestCase):
         settings.sync()
 
         window = main.MainWindow()
-        self.addCleanup(window.deleteLater)
+        self.addCleanup(delete_now, window)
 
         # Note which icon file each setIcon call used
         self.tray_icons = []

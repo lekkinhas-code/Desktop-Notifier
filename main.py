@@ -327,7 +327,7 @@ class MainWindow(QMainWindow):
         self.ui.Alert_tableView.setAlternatingRowColors(True)
         self.ui.Alert_tableView.horizontalHeader().setStretchLastSection(True)
         self.ui.Alert_tableView.verticalHeader().setVisible(False)
-        # Lets Space flip the selected alarm's toggle (see eventFilter)
+        # Lets Space flip the selected alarm's toggle and Delete delete it (see eventFilter)
         self.ui.Alert_tableView.installEventFilter(self)
 
     def _setup_form_state(self):
@@ -517,7 +517,10 @@ class MainWindow(QMainWindow):
         self._apply_tray_icon()
 
         # Create a right-click context menu for the hidden icon
-        tray_menu = QMenu()
+        # Parented to the window, so it's deleted with it: the tray icon doesn't
+        # take ownership of its menu, and a menu without a parent is freed
+        # whenever Python's garbage collector gets to it
+        tray_menu = QMenu(self)
 
         show_action = tray_menu.addAction("Open Notifier Menu")
         show_action.triggered.connect(self.show_window)
@@ -606,15 +609,20 @@ class MainWindow(QMainWindow):
     # --- Alarm list ---
 
     def eventFilter(self, watched, event):
-        """Space on the alarm table turns the selected alarm on or off."""
+        """
+        Keys on the alarm table: Space turns the selected alarm on or off,
+        and Delete asks to delete it.
+        """
         if (
             watched is self.ui.Alert_tableView
             and event.type() == QEvent.Type.KeyPress
-            and event.key() == Qt.Key.Key_Space
-            and not event.isAutoRepeat()  # Holding Space flips it only once
-            and self.toggle_selected_alarm()
+            and not event.isAutoRepeat()  # Holding the key acts only once
         ):
-            return True
+            if event.key() == Qt.Key.Key_Space and self.toggle_selected_alarm():
+                return True
+            if event.key() == Qt.Key.Key_Delete and self._selected_alarm() is not None:
+                self.delete_alarm()
+                return True
         return super().eventFilter(watched, event)
 
     def toggle_selected_alarm(self):
@@ -768,15 +776,42 @@ class MainWindow(QMainWindow):
 
     def delete_alarm(self):
         """
-        Deletes the alarm selected in the table.
+        Deletes the alarm selected in the table, after the user confirms it.
 
         If it is the alarm being edited, the form also leaves edit mode, so
         "Update Alarm" can't silently update an alarm that no longer exists.
         """
         alarm = self._selected_alarm()
-        if alarm is not None:
-            self.alarms.remove(alarm)
-            self._persist_alarm_changes(reset_form=alarm.id == self.editing_alarm_id)
+        if alarm is None or not self._confirm_delete(alarm):
+            return
+        self.alarms.remove(alarm)
+        self._persist_alarm_changes(reset_form=alarm.id == self.editing_alarm_id)
+
+    def _confirm_delete(self, alarm):
+        """
+        Asks the user to confirm deleting an alarm. Returns True if they do.
+
+        The question names the alarm, so a wrong selection is easy to spot.
+        "Cancel" is the default, so Enter (or Esc) on a mis-click keeps it.
+        It has no icon: Windows' own question icon doesn't match either theme.
+        """
+        box = QMessageBox(self)
+        box.setObjectName("DeleteConfirm_box")  # Styled in the .qss files
+        box.setWindowTitle("Delete alarm?")
+        # The name is the user's own text, so don't let Qt read it as HTML
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(f"Delete '{alarm.title}' ({alarm.time_str})?")
+        box.setInformativeText("This can't be undone.")
+        delete_button = QPushButton("Delete")
+        # Styled in the .qss files, in red like the sidebar's Delete button. Set
+        # before the box takes the button, since that's when it gets its style.
+        delete_button.setObjectName("ConfirmDelete_pushButton")
+        box.addButton(delete_button, QMessageBox.ButtonRole.DestructiveRole)
+        cancel_button = box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(cancel_button)
+        box.setEscapeButton(cancel_button)
+        box.exec()
+        return box.clickedButton() is delete_button
 
     def update_alarm(self):
         """Saves the form's values over the alarm being edited and leaves edit mode."""

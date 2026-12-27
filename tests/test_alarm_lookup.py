@@ -1,7 +1,8 @@
 """Check that table actions find their alarm by id, even when the row order differs from the list.
 
 Builds the real main window off-screen. The alarm and settings files and the
-scheduler are replaced, so nothing on disk changes.
+scheduler are replaced, so nothing on disk changes. Deleting is always
+confirmed, so no dialog opens (test_delete_confirmation.py covers it).
 """
 
 import os
@@ -18,6 +19,7 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 import main
+from tests.qt_helpers import delete_now
 from alarm_model import Alarm
 
 
@@ -45,12 +47,13 @@ class AlarmLookupTests(unittest.TestCase):
             patch.object(main.MainWindow, "save_alarms", count_save),
             patch.object(main.MainWindow, "_start_scheduler", lambda window: None),
             patch.object(main.MainWindow, "load_alarms", load_two_alarms),
+            patch.object(main.MainWindow, "_confirm_delete", lambda window, alarm: True),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
 
         self.window = main.MainWindow()
-        self.addCleanup(self.window.deleteLater)
+        self.addCleanup(delete_now, self.window)
         self.addCleanup(self.app.setStyleSheet, "")
         self.window.resize(900, 600)
         self.window.show()
