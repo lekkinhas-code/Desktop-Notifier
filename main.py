@@ -866,7 +866,12 @@ class MainWindow(QMainWindow):
         return True
 
     def toggle_alarm_state(self, item):
-        """Saves an alarm's new on/off state after its Status toggle is clicked."""
+        """
+        Saves an alarm's new on/off state after its Status toggle is clicked.
+
+        An alarm turned on during its own minute rings at once: the regular
+        check ran at the start of the minute, while it was still off.
+        """
         if item.column() != 2:
             return
 
@@ -874,6 +879,9 @@ class MainWindow(QMainWindow):
         if alarm is not None:
             alarm.is_active = bool(item.data(Qt.ItemDataRole.UserRole))
             self.save_alarms()
+            if alarm.is_active:
+                # If it already rang today, last_triggered_date keeps it quiet
+                self.scheduler.check_alarm_now(alarm)
 
     def _alarm_at_row(self, row):
         """
