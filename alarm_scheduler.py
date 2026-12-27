@@ -70,17 +70,42 @@ class AlarmScheduler(QObject):
         now = datetime.now().astimezone() if now is None else now
         try:
             for alarm, due, missed in self._due_alarms(now):
-                label = " (missed)" if missed else ""
-                print(f"[Scheduler] Triggering alarm{label}: {alarm.title}")
-                # Mark the day it was due, so it fires only once for that day
-                alarm.last_triggered_date = due.strftime("%Y-%m-%d")
-                self.alarm_triggered.emit(alarm, missed)
+                self._trigger(alarm, due, missed)
         except Exception as error:
             # A failed check must never stop the checks for good
             print(f"[Scheduler] Error checking alarms: {error}")
         finally:
             self._last_check = now
             self._schedule_next_check()
+
+    def check_alarm_now(self, alarm, now=None):
+        """
+        Triggers one alarm right away if it's due in the minute that's running now.
+
+        Call it after creating or changing an alarm. The regular checks run just
+        after each minute starts, so an alarm set during its own minute (e.g. at
+        10:15:30 for 10:15) would otherwise wait until its next day.
+
+        :param now: timezone-aware datetime (defaults to now)
+        """
+        now = datetime.now().astimezone() if now is None else now
+        wall_now = now.replace(tzinfo=None)
+        minute_start = wall_now.replace(second=0, microsecond=0) - timedelta(microseconds=1)
+        try:
+            due = alarm.occurrence_between(minute_start, wall_now)
+        except Exception as error:
+            print(f"[Scheduler] Error checking alarm {getattr(alarm, 'title', alarm)!r}: {error}")
+            return
+        if due is not None:
+            self._trigger(alarm, due, missed=False)
+
+    def _trigger(self, alarm, due, missed):
+        """Marks the alarm as fired for the day it was due and emits alarm_triggered."""
+        label = " (missed)" if missed else ""
+        print(f"[Scheduler] Triggering alarm{label}: {alarm.title}")
+        # Mark the day it was due, so it fires only once for that day
+        alarm.last_triggered_date = due.strftime("%Y-%m-%d")
+        self.alarm_triggered.emit(alarm, missed)
 
     def _due_alarms(self, now):
         """

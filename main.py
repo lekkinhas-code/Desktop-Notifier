@@ -285,6 +285,7 @@ class MainWindow(QMainWindow):
         self._connect_signals()
         self._setup_navigation()
         self.init_system_tray()
+        self._setup_scheduler()
         self.load_alarms()
         self._start_scheduler()
 
@@ -720,8 +721,11 @@ class MainWindow(QMainWindow):
 
     def add_alarm(self):
         """Creates a new alarm from the form and saves it."""
-        self.alarms.append(self._build_alarm_from_form())
+        alarm = self._build_alarm_from_form()
+        self.alarms.append(alarm)
         self._persist_alarm_changes(reset_form=True)
+        # The form starts at the current time, so this is often the minute running now
+        self.scheduler.check_alarm_now(alarm)
 
     def delete_alarm(self):
         """
@@ -749,6 +753,7 @@ class MainWindow(QMainWindow):
         alarm.last_triggered_date = None
 
         self._persist_alarm_changes(reset_form=True)
+        self.scheduler.check_alarm_now(alarm)
 
     def _warn_edited_alarm_missing(self):
         """
@@ -811,10 +816,13 @@ class MainWindow(QMainWindow):
 
     # --- Alarms going off ---
 
-    def _start_scheduler(self):
-        """Starts checking the alarms once a minute, for as long as the app runs."""
+    def _setup_scheduler(self):
+        """Creates the scheduler that decides when alarms go off."""
         self.scheduler = AlarmScheduler(lambda: self.alarms, parent=self)
         self.scheduler.alarm_triggered.connect(self.on_alarm_triggered)
+
+    def _start_scheduler(self):
+        """Starts checking the alarms once a minute, for as long as the app runs."""
         self.scheduler.start()
 
     def on_alarm_triggered(self, alarm, missed):

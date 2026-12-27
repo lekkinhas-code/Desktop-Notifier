@@ -38,6 +38,8 @@ class SaveErrorTestCase(unittest.TestCase):
         for patcher in (
             patch.object(main, "SETTINGS_FILE", os.path.join(self.temp_dir, "settings.ini")),
             patch.object(main.MainWindow, "_start_scheduler", lambda window: None),
+            # A new alarm for the current minute goes off at once; keep it quiet
+            patch.object(main.MainWindow, "_play_alarm_sound", lambda window: None),
             patch.object(main.MainWindow, "load_alarms", lambda window: None),
             patch.object(main.QMessageBox, "warning", side_effect=record_message_box),
             patch.object(main.QApplication, "quit"),
