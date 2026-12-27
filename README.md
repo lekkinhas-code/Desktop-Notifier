@@ -14,7 +14,7 @@ A sleek, native Windows desktop notification utility built with **Python** and *
 - **Weekly Schedules:** Pick the days each alarm repeats on with a row of day toggles, and turn alarms on or off or edit them at any time. Click an alarm's Status toggle, or select it and press Space, to turn it on or off. Deleting an alarm, with the Delete Alarm button or the Delete key, asks first and names the alarm, so a mis-click can't lose it.
 - **Dynamic Theme Adaptation:** Automatically reads the Windows Registry to serve a contrasting white icon for Dark Mode or a black icon for Light Mode taskbars, and the window can follow Windows' app mode ("System Default") or use a Dark or Light theme. The chosen theme is remembered for the next start (Dark until you pick one). When Windows switches between light and dark while the app runs, the icons and the "System Default" theme follow straight away.
 - **Safe Storage:** Alarms are saved to a temporary file that replaces the old one in a single step, so a crash or power cut mid-save can't damage them. If the alarm file can't be read, it's kept aside as `alarms.pkl.unreadable-<date>-<time>` instead of being overwritten, and the app says so. If another program is holding the file and a save fails, the app tells you through a tray notification and keeps retrying until it works.
-- **Singleton Lock:** Uses native Windows Mutex controls to prevent accidental duplicate instances of the application. The lock is per Windows session, so other users signed in on the same PC can run their own copy.
+- **Singleton Lock:** Uses native Windows Mutex controls to prevent accidental duplicate instances of the application. Starting the app again while it runs, e.g. from a shortcut, just brings its window to the front. The lock is per Windows session, so other users signed in on the same PC can run their own copy.
 
 ---
 
@@ -40,6 +40,7 @@ Desktop-Notifier/
 │   ├── test_notification_title.py    # Alarm names fitting in a notification title
 │   ├── test_run_tests.py             # run_tests.py hiding the app's output unless asked to show it
 │   ├── test_save_errors.py           # Failed saves being reported and retried
+│   ├── test_show_running_window.py   # Starting the app again bringing up the running copy's window
 │   ├── test_single_instance_lock.py  # Only one copy of the app running per session
 │   ├── test_status_toggle.py         # Turning alarms on or off from the table
 │   ├── test_stylesheet_images.py     # Stylesheet arrows loading from any folder
