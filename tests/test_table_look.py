@@ -1,10 +1,11 @@
-"""Check that the alarm table follows the app's themes (#62).
+"""Check that the alarm table and the theme dropdown follow the app's themes.
 
-Windows 11 marks selected rows with a bar in the Windows accent colour, and
-scrollbar tracks were drawn as a dotted pattern. Both come from Qt's Windows 11
-style, which only draws them on the Windows platform, so those tests run in a
-separate Python on it (see WindowsPlatformTests). They draw into images, so no
-window is shown. The scrollbar tests use the real stylesheets.
+Windows 11 marks selected rows with a bar in the Windows accent colour (#62,
+and in the theme dropdown #70), and scrollbar tracks were drawn as a dotted
+pattern (#62). All of it comes from Qt's Windows 11 style, which only draws it
+on the Windows platform, so those tests run in a separate Python on it (see
+WindowsPlatformTests). They draw into images, so no window is shown. The
+scrollbar and dropdown tests use the real stylesheets.
 """
 
 import os
@@ -20,6 +21,7 @@ from PyQt6.QtCore import QRect, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter
 from PyQt6.QtWidgets import (
     QApplication,
+    QComboBox,
     QScrollBar,
     QStyle,
     QStyleFactory,
@@ -118,11 +120,13 @@ class SelectionMarkerTests(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt", "Qt's Windows 11 style only exists on Windows")
 @unittest.skipIf(ON_WINDOWS_PLATFORM, "Already on the Windows platform")
 class WindowsPlatformTests(unittest.TestCase):
-    def test_selection_and_scrollbar_tests_pass_there(self):
+    def test_selection_scrollbar_and_dropdown_tests_pass_there(self):
         result = subprocess.run(
             [
                 sys.executable, "-m", "unittest", "-v",
-                f"{__name__}.SelectionMarkerTests", f"{__name__}.ScrollbarTrackTests",
+                f"{__name__}.SelectionMarkerTests",
+                f"{__name__}.ScrollbarTrackTests",
+                f"{__name__}.DropdownItemTests",
             ],
             cwd=PROJECT_DIR,
             env={**os.environ, "QT_QPA_PLATFORM": "windows"},
@@ -189,6 +193,87 @@ class ScrollbarTrackTests(unittest.TestCase):
                 with self.subTest(theme=os.path.basename(theme_file), orientation=orientation.name):
                     colours = self.track_colours(theme_file, orientation)
                     self.assertEqual(len(colours), 1, f"Track drawn with {sorted(colours)}")
+
+
+
+# Each theme's dropdown list: its background, and its selection colours
+DROPDOWN_THEMES = {
+    "dark": (DARK_THEME_FILE, QColor("#1C1F2B"), QColor(245, 166, 35), 0.18, QColor("#F5A623")),
+    "light": (LIGHT_THEME_FILE, QColor("#FFFFFF"), QColor(245, 166, 35), 0.15, QColor("#C47D0E")),
+}
+
+
+def blend(colour, alpha, background):
+    """The colour a translucent colour gives drawn over a background."""
+    return QColor(*(
+        round(alpha * part + (1 - alpha) * base)
+        for part, base in zip(colour.getRgb()[:3], background.getRgb()[:3])
+    ))
+
+
+def close(first, second, tolerance):
+    return all(abs(a - b) <= tolerance for a, b in zip(first.getRgb()[:3], second.getRgb()[:3]))
+
+
+@ONLY_ON_WINDOWS_PLATFORM
+class DropdownItemTests(unittest.TestCase):
+    """The theme dropdown's items, drawn as its list draws them (#70)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.addCleanup(self.app.setStyleSheet, "")
+
+    def draw_item(self, theme, state):
+        """Draws the dropdown's "Dark Mode" item in a theme, and returns the image."""
+        theme_file, background = DROPDOWN_THEMES[theme][:2]
+        main.load_stylesheet(self.app, theme_file)
+        combo = QComboBox()
+        self.addCleanup(combo.deleteLater)
+        combo.addItems(["System Default", "Dark Mode", "Light Mode"])
+        view = combo.view()
+
+        image = QImage(300, 32, QImage.Format.Format_ARGB32)
+        image.fill(background)
+        option = QStyleOptionViewItem()
+        view.initViewItemOption(option)
+        option.rect = QRect(0, 0, 300, 32)
+        option.state = QStyle.StateFlag.State_Enabled | QStyle.StateFlag.State_Active | state
+        painter = QPainter(image)
+        view.itemDelegate().paint(painter, option, view.model().index(1, 0))
+        painter.end()
+        return image
+
+    def test_the_current_item_has_no_accent_bar(self):
+        for theme in DROPDOWN_THEMES:
+            with self.subTest(theme=theme):
+                image = self.draw_item(theme, SELECTED)
+                past_the_text = image.pixelColor(290, 16)
+
+                left_edge = {image.pixelColor(x, 16).name() for x in range(6)}
+
+                self.assertEqual(left_edge, {past_the_text.name()})
+
+    def test_the_current_item_uses_the_themes_selection_colours(self):
+        for theme, (_, background, amber, alpha, text_colour) in DROPDOWN_THEMES.items():
+            with self.subTest(theme=theme):
+                image = self.draw_item(theme, SELECTED)
+
+                self.assertTrue(close(image.pixelColor(290, 16), blend(amber, alpha, background), 2))
+                text = [image.pixelColor(x, y) for x in range(6, 120) for y in range(8, 24)]
+                self.assertTrue(any(close(pixel, text_colour, 24) for pixel in text))
+
+    def test_hovering_an_item_adds_no_windows_highlight(self):
+        # While the list is open the current item follows the mouse, so it
+        # shows which item the mouse is on
+        for theme in DROPDOWN_THEMES:
+            with self.subTest(theme=theme):
+                self.assertEqual(
+                    self.draw_item(theme, QStyle.StateFlag.State_MouseOver),
+                    self.draw_item(theme, QStyle.StateFlag.State_None),
+                )
 
 
 if __name__ == "__main__":

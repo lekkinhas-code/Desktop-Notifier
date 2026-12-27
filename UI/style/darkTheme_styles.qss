@@ -418,6 +418,20 @@ QComboBox QAbstractItemView {
     selection-color: #F5A623;
 }
 
+/* The list's items. Without rules for them, Qt's Windows 11 style draws them
+   itself: the selection colours above never show, and the current item gets a
+   bar in the Windows accent colour. The padding keeps their size and text where
+   that style put them. */
+QComboBox QAbstractItemView::item {
+    padding: 0px 6px;
+    border: none;
+}
+
+QComboBox QAbstractItemView::item:selected {
+    background-color: rgba(245, 166, 35, 0.18);
+    color: #F5A623;
+}
+
 /* ---------------- Scrollbars ---------------- */
 
 QScrollBar:vertical {
