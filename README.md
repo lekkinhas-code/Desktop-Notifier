@@ -30,6 +30,7 @@ Desktop-Notifier/
 ├── run_tests.py           # Runs every automated test at once
 ├── requirements.txt       # Python dependencies
 ├── tests/                 # Automated tests (test_*.py), one file per area
+│   ├── test_alarm_lookup.py        # Table actions finding their alarm by id
 │   ├── test_alarm_storage.py       # Saving and loading the alarm file safely
 │   ├── test_notification_title.py  # Alarm names fitting in a notification title
 │   ├── test_status_toggle.py       # Turning alarms on or off from the table

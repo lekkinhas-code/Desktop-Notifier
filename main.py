@@ -56,6 +56,9 @@ MAX_NOTIFICATION_TITLE_LENGTH = 63
 # use these keys, so renaming or translating the visible text changes nothing.
 THEME_KEYS = ("system", "dark", "light")
 DEFAULT_THEME = "dark"  # Used until the user picks a theme
+# Each table row stores its alarm's id on the Time cell under this role, so rows
+# are matched to alarms by id rather than by position
+ALARM_ID_ROLE = Qt.ItemDataRole.UserRole
 
 if IS_WINDOWS:
     import winreg
@@ -507,14 +510,25 @@ class MainWindow(QMainWindow):
         if item.column() != 2:
             return
 
-        # Table rows are in the same order as self.alarms
-        row = item.row()
-
-        if 0 <= row < len(self.alarms):
-            is_checked = bool(item.data(Qt.ItemDataRole.UserRole))
-            self.alarms[row].is_active = is_checked
-
+        alarm = self._alarm_at_row(item.row())
+        if alarm is not None:
+            alarm.is_active = bool(item.data(Qt.ItemDataRole.UserRole))
             self.save_alarms()
+
+    def _alarm_at_row(self, row):
+        """
+        Returns the alarm shown in a table row, or None.
+
+        Looks it up by the id stored on the row's Time cell rather than by
+        position, so it stays right if the table is ever sorted or filtered.
+        """
+        alarm_id = self.table_model.index(row, 0).data(ALARM_ID_ROLE)
+        return next((alarm for alarm in self.alarms if alarm.id == alarm_id), None)
+
+    def _selected_alarm(self):
+        """Returns the alarm selected in the table, or None."""
+        selected_rows = self.ui.Alert_tableView.selectionModel().selectedRows()
+        return self._alarm_at_row(selected_rows[0].row()) if selected_rows else None
 
     def load_alarms(self):
         """Loads the saved alarms from disk and shows them in the table."""
@@ -539,9 +553,10 @@ class MainWindow(QMainWindow):
             is_active = getattr(alarm, "is_active", True)
             status_item.setData(is_active, Qt.ItemDataRole.UserRole)
 
-            self.table_model.appendRow(
-                [QStandardItem(alarm.time_str), QStandardItem(alarm.title), status_item]
-            )
+            time_item = QStandardItem(alarm.time_str)
+            time_item.setData(alarm.id, ALARM_ID_ROLE)
+
+            self.table_model.appendRow([time_item, QStandardItem(alarm.title), status_item])
 
     # self.alarms is the only copy of the alarm list: the scheduler reads it and
     # every change is saved straight to disk, so it never needs reloading.
@@ -553,9 +568,9 @@ class MainWindow(QMainWindow):
 
     def delete_alarm(self):
         """Deletes the alarm selected in the table."""
-        selected_indexes = self.ui.Alert_tableView.selectionModel().selectedRows()
-        if selected_indexes:
-            del self.alarms[selected_indexes[0].row()]
+        alarm = self._selected_alarm()
+        if alarm is not None:
+            self.alarms.remove(alarm)
             self._persist_alarm_changes()
 
     def update_alarm(self):
@@ -597,15 +612,10 @@ class MainWindow(QMainWindow):
             self._reset_alarm_form()
             return
 
-        selected_indexes = self.ui.Alert_tableView.selectionModel().selectedRows()
-        if not selected_indexes:
+        alarm = self._selected_alarm()
+        if alarm is None:
             return
 
-        row = selected_indexes[0].row()
-        if row < 0 or row >= len(self.alarms):
-            return
-
-        alarm = self.alarms[row]
         self._populate_form_from_alarm(alarm)
         self.editing_alarm_id = alarm.id
 
