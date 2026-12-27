@@ -166,6 +166,22 @@ class WindowsThemeChangeTests(unittest.TestCase):
             self.send_setting_change(window, "ImmersiveColorSet", message=WM_PAINT)
         follow.assert_not_called()
 
+    @unittest.skipUnless(main.IS_WINDOWS, "WM_SETTINGCHANGE is a Windows message")
+    def test_result_is_always_one_qt_can_use(self):
+        # Qt crashed when nativeEvent's result was None. Windows sends a window
+        # many messages as it opens, so every one must give back a number.
+        window = self.start_app("system")
+        for text, message in (
+            ("ImmersiveColorSet", main.WM_SETTINGCHANGE),
+            ("intl", main.WM_SETTINGCHANGE),
+            (None, main.WM_SETTINGCHANGE),
+            (None, WM_PAINT),
+        ):
+            with self.subTest(text=text, message=message):
+                handled, result = self.send_setting_change(window, text, message)
+                self.assertIs(handled, False)
+                self.assertIsInstance(result, int)
+
 
 if __name__ == "__main__":
     unittest.main()

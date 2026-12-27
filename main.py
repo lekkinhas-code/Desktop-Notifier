@@ -489,7 +489,10 @@ class MainWindow(QMainWindow):
                 and ctypes.wstring_at(msg.lParam) == "ImmersiveColorSet"
             ):
                 self.follow_windows_theme()
-        return super().nativeEvent(event_type, message)
+        # PyQt6 gives the base result back as (False, None), and handing that
+        # None back to Qt crashes the app, so it's turned into 0
+        handled, result = super().nativeEvent(event_type, message)
+        return handled, result or 0
 
     def follow_windows_theme(self):
         """
