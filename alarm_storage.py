@@ -7,31 +7,74 @@ saves after every change.
 import os
 import pickle
 import tempfile
+from datetime import datetime
 
+from alarm_model import Alarm
 from app_paths import ALARMS_FILE
 
 
-def load_alarms(default=None):
+class UnreadableAlarmsFile(Exception):
     """
-    Loads the saved list of Alarm objects.
+    The alarm file exists but couldn't be loaded.
 
-    :param default: List to fall back on if the file is missing, unreadable or
-        doesn't contain a list. A copy is returned so the caller's list isn't shared.
+    load_alarms() moves the file aside before raising this, so the next save
+    can't overwrite the user's alarms.
+
+    :ivar cause: The error that stopped the file from loading
+    :ivar backup_path: Where the file was moved, or None if it couldn't be moved
+        and is still at ALARMS_FILE
     """
-    if default is None:
-        default = []
 
+    def __init__(self, cause, backup_path):
+        super().__init__(f"Couldn't read {ALARMS_FILE}: {cause}")
+        self.cause = cause
+        self.backup_path = backup_path
+
+
+def load_alarms():
+    """
+    Loads the saved list of Alarm objects, or [] if nothing has been saved yet.
+
+    :raises UnreadableAlarmsFile: if the file exists but can't be loaded, e.g.
+        it's damaged or was saved by a version whose Alarm class has since
+        moved. The file is moved aside first (see the exception).
+    """
     if not os.path.exists(ALARMS_FILE):
-        return list(default)
+        return []
 
     try:
         with open(ALARMS_FILE, "rb") as file:
             loaded_alarms = pickle.load(file)
+        if not isinstance(loaded_alarms, list) or not all(
+            isinstance(alarm, Alarm) for alarm in loaded_alarms
+        ):
+            raise TypeError("the file doesn't contain a list of alarms")
     except Exception as error:
-        print(f"Storage error: {error}")
-        return list(default)
+        raise UnreadableAlarmsFile(error, _move_aside(ALARMS_FILE)) from error
 
-    return loaded_alarms if isinstance(loaded_alarms, list) else list(default)
+    return loaded_alarms
+
+
+def _move_aside(path):
+    """
+    Renames a file to "<name>.unreadable-<date>-<time>" next to it.
+
+    Returns the new path, or None if the file couldn't be renamed.
+    """
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup_path = f"{path}.unreadable-{stamp}"
+    number = 2
+    while os.path.exists(backup_path):
+        backup_path = f"{path}.unreadable-{stamp}-{number}"
+        number += 1
+
+    try:
+        # os.rename never replaces an existing file on Windows
+        os.rename(path, backup_path)
+    except OSError as error:
+        print(f"Storage error: couldn't move {path} aside: {error}")
+        return None
+    return backup_path
 
 
 def save_alarms(alarms):

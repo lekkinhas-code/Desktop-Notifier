@@ -27,8 +27,9 @@ from PyQt6.QtCore import QTime, qInstallMessageHandler, Qt, QRect, QEvent, QSett
 from gui import Ui_MainWindow
 from alarm_model import Alarm, DEFAULT_DAYS, normalize_days
 from alarm_scheduler import AlarmScheduler
-from alarm_storage import load_alarms, save_alarms
+from alarm_storage import UnreadableAlarmsFile, load_alarms, save_alarms
 from app_paths import (
+    ALARMS_FILE,
     BLACK_ICON_FILE,
     BLACK_ICON_FALLBACK_FILE,
     DARK_THEME_FILE,
@@ -267,6 +268,8 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.alarms = []
+        # True when an unreadable alarm file couldn't be moved aside (see load_alarms)
+        self._saving_blocked = False
         self._setup_ui()
         self._setup_table()
         self._setup_form_state()
@@ -597,12 +600,45 @@ class MainWindow(QMainWindow):
         return self._alarm_at_row(selected_rows[0].row()) if selected_rows else None
 
     def load_alarms(self):
-        """Loads the saved alarms from disk and shows them in the table."""
-        self.alarms = load_alarms()
+        """
+        Loads the saved alarms from disk and shows them in the table.
+
+        If the file can't be read, starts with no alarms and tells the user
+        where the old file was kept.
+        """
+        try:
+            self.alarms = load_alarms()
+        except UnreadableAlarmsFile as error:
+            print(f"Storage error: {error}")
+            self.alarms = []
+            # If the file couldn't be moved aside it's still where saves go,
+            # so saving would overwrite the user's alarms
+            self._saving_blocked = error.backup_path is None
+            self._warn_unreadable_alarms(error.backup_path)
         self.update_table_display()
+
+    def _warn_unreadable_alarms(self, backup_path):
+        """Tells the user their saved alarms couldn't be read, and what happens next."""
+        if backup_path is not None:
+            text = (
+                "Your saved alarms couldn't be read, so the app started with no alarms.\n\n"
+                f"The old file was kept here, in case it can be recovered:\n{backup_path}\n\n"
+                "New alarms will be saved normally."
+            )
+        else:
+            text = (
+                "Your saved alarms couldn't be read, and the file couldn't be set aside:\n"
+                f"{ALARMS_FILE}\n\n"
+                "To keep it safe, nothing will be saved until the app is restarted "
+                "with that file moved, fixed or deleted."
+            )
+        QMessageBox.warning(self, "Saved alarms couldn't be read", text)
 
     def save_alarms(self):
         """Writes self.alarms to disk, logging (not raising) any error."""
+        if self._saving_blocked:
+            print("Storage: not saving, so the unreadable alarm file isn't overwritten.")
+            return
         try:
             save_alarms(self.alarms)
         except Exception as error:

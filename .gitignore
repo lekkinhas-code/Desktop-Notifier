@@ -86,6 +86,7 @@ CMakeLists.txt.user*
 *.env
 *.pkl
 *.pkl.tmp
+*.pkl.unreadable-*
 Alarms/settings.ini
 # Local review notes
 REVIEW_REPORT.md
