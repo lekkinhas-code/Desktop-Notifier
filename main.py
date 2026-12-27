@@ -1221,12 +1221,22 @@ def load_stylesheet(app, filename="darkTheme_styles.qss"):
 
 
 def qt_message_filter(msg_type, context, message):
-    """Hides Qt's harmless font point-size warning and prints every other Qt message."""
+    """
+    Hides Qt's harmless font point-size warning and prints every other Qt message.
+
+    It must never raise: PyQt6 treats an exception in a message handler as
+    fatal and closes the app.
+    """
     if "QFont::setPointSize" in message:
         return  # Drop this warning silently
 
-    # Let all other real errors/warnings print normally
-    sys.stderr.write(f"{message}\n")
+    # Let all other real errors/warnings print normally. There's nowhere to
+    # print them under pythonw, where sys.stderr is None, and a message that
+    # can't be written is dropped rather than closing the app.
+    try:
+        sys.stderr.write(f"{message}\n")
+    except Exception:
+        pass
 
 
 def make_console_output_safe():

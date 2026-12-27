@@ -1,11 +1,14 @@
-"""Check that the app's console output can't fail on characters it can't encode (#59).
+"""Check that the app's console output can never fail.
 
 When the output goes to a file or a pipe, Python writes it in the Windows code
-page, which has no emoji. The streams here are made the same way.
+page, which has no emoji (#59). The streams here are made the same way.
+Under pythonw there is no output at all, and sys.stderr is None (#65).
 """
 
 import io
 import os
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +26,28 @@ def cp1252_output():
 def written(stream):
     stream.flush()
     return stream.buffer.getvalue().decode("cp1252")
+
+
+class FailingOutput(io.StringIO):
+    """Output whose every write fails, like a pipe that was closed."""
+
+    def write(self, text):
+        raise OSError("The pipe has been ended")
+
+
+PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Runs in a separate Python with no error output, as under pythonw: installs
+# the app's message filter, sends a real Qt warning and reports if it survived
+PYTHONW_SCRIPT = """
+import sys
+sys.stderr = None
+from PyQt6.QtCore import qInstallMessageHandler, qWarning
+import main
+qInstallMessageHandler(main.qt_message_filter)
+qWarning("A Qt warning")
+print("survived")
+"""
 
 
 class MakeConsoleOutputSafeTests(unittest.TestCase):
@@ -71,6 +96,47 @@ class MakeConsoleOutputSafeTests(unittest.TestCase):
         # e.g. when something has replaced them with a StringIO
         with patch.multiple("sys", stdout=io.StringIO(), stderr=io.StringIO()):
             main.make_console_output_safe()
+
+
+
+class QtMessageFilterTests(unittest.TestCase):
+    """Qt messages that can't be written never close the app (#65)."""
+
+    def test_messages_are_written_to_the_error_output(self):
+        stderr = io.StringIO()
+        with patch("sys.stderr", stderr):
+            main.qt_message_filter(None, None, "A Qt warning")
+
+        self.assertEqual(stderr.getvalue(), "A Qt warning\n")
+
+    def test_the_font_size_warning_is_hidden(self):
+        stderr = io.StringIO()
+        with patch("sys.stderr", stderr):
+            main.qt_message_filter(None, None, "QFont::setPointSize: Point size <= 0 (-1)")
+
+        self.assertEqual(stderr.getvalue(), "")
+
+    def test_a_message_with_no_error_output_is_dropped(self):
+        # As under pythonw
+        with patch("sys.stderr", None):
+            main.qt_message_filter(None, None, "A Qt warning")
+
+    def test_a_message_that_cant_be_written_is_dropped(self):
+        with patch("sys.stderr", FailingOutput()):
+            main.qt_message_filter(None, None, "A Qt warning")
+
+    def test_a_qt_warning_with_no_error_output_doesnt_close_the_app(self):
+        # The issue's steps: PyQt6 closes the app if the message filter raises
+        result = subprocess.run(
+            [sys.executable, "-c", PYTHONW_SCRIPT],
+            cwd=PROJECT_DIR,
+            env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, "survived"))
 
 
 if __name__ == "__main__":
