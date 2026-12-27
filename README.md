@@ -32,7 +32,7 @@ Desktop-Notifier/
 ├── pyproject.toml         # Project name, version and required Python version
 ├── tests/                 # Automated tests (test_*.py), one file per area
 │   ├── test_alarm_lookup.py          # Table actions finding their alarm by id
-│   ├── test_alarm_storage.py         # Saving and loading the alarm file safely
+│   ├── test_alarm_storage.py         # Saving and loading the alarm file safely, keeping unreadable ones
 │   ├── test_delete_while_editing.py  # Deleting or losing the alarm being edited
 │   ├── test_notification_title.py    # Alarm names fitting in a notification title
 │   ├── test_single_instance_lock.py  # Only one copy of the app running per session
@@ -40,7 +40,8 @@ Desktop-Notifier/
 │   ├── test_stylesheet_images.py     # Stylesheet arrows loading from any folder
 │   ├── test_theme.py                 # Windows theme detection and its fallback
 │   ├── test_theme_settings.py        # Theme, Edit icon and saved theme agreeing
-│   └── test_tray_show_window.py      # Reopening the window from the tray
+│   ├── test_tray_show_window.py      # Reopening the window from the tray
+│   └── test_unreadable_alarms.py     # Starting with an alarm file that can't be read
 ├── UI/
 │   ├── menu.ui            # Qt Designer layout
 │   ├── style/             # Dark and light theme stylesheets (.qss)
@@ -52,6 +53,7 @@ Desktop-Notifier/
 │   └── alarm_sound.wav    # Custom alert audio file
 └── Alarms/
     ├── alarms.pkl         # Local persistent binary storage file for alerts (created on first save)
+    ├── alarms.pkl.unreadable-<date>-<time>  # An alarm file that couldn't be read, kept aside (only if that happens)
     └── settings.ini       # Saved preferences such as the theme (created when you pick one)
 ```
 
