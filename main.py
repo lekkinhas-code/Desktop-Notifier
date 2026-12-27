@@ -782,11 +782,17 @@ class MainWindow(QMainWindow):
             self._warn_edited_alarm_missing()
             return
 
-        alarm.time_str = self.ui.Alert_timeEdit.time().toString("HH:mm")
+        new_time = self.ui.Alert_timeEdit.time().toString("HH:mm")
+        if new_time != alarm.time_str:
+            # A new time is a new ring, which may still be due today even if
+            # the alarm already went off. Other edits (name, days) keep the
+            # mark: today's ring has already happened, so an alarm edited in
+            # the minute it rang mustn't ring a second time.
+            alarm.last_triggered_date = None
+
+        alarm.time_str = new_time
         alarm.title = self._title_from_form()
         alarm.days = self._selected_days()
-        # Let the edited alarm fire again today, even if it already went off
-        alarm.last_triggered_date = None
 
         self._persist_alarm_changes(reset_form=True)
         self.scheduler.check_alarm_now(alarm)

@@ -33,7 +33,7 @@ Desktop-Notifier/
 ├── pyproject.toml         # Project name, version and required Python version
 ├── tests/                 # Automated tests (test_*.py), one file per area
 │   ├── test_alarm_lookup.py          # Table actions finding their alarm by id
-│   ├── test_alarm_scheduler.py       # Alarms set during their own minute going off at once
+│   ├── test_alarm_scheduler.py       # Alarms set during their own minute going off at once, never twice
 │   ├── test_alarm_storage.py         # Saving and loading the alarm file safely, keeping unreadable ones
 │   ├── test_delete_while_editing.py  # Deleting or losing the alarm being edited
 │   ├── test_notification_title.py    # Alarm names fitting in a notification title
