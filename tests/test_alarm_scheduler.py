@@ -1,5 +1,6 @@
-"""Check that an alarm set during its own minute goes off right away, and
-that alarms follow the PC's time zone when it changes while the app runs.
+"""Check that an alarm set or turned on during its own minute goes off right
+away, and that alarms follow the PC's time zone when it changes while the
+app runs.
 
 The scheduler tests use fixed times, apart from the time zone tests that
 change the TZ variable, which use the real clock. The window tests build the
@@ -451,6 +452,55 @@ class WindowTests(unittest.TestCase):
         )
         self.window.scheduler.check_alarm_now(alarm, at_new_time)
         self.assertEqual(self.fired, ["Standup", "Standup"])
+
+
+    # --- Turning an alarm on during its minute (#79) ---
+
+    def add_alarm_to_table(self, form_time, is_active):
+        """Puts an alarm in the list and the table, as if it had been saved earlier."""
+        alarm = Alarm(form_time.toString("HH:mm"), "Medicine", is_active=is_active)
+        self.window.alarms.append(alarm)
+        self.window.update_table_display()
+        self.window.ui.Alert_tableView.selectRow(0)
+        return alarm
+
+    def test_turning_an_alarm_on_during_its_minute_rings_at_once(self):
+        # The issue's steps: off at the start of its minute, then turned back on
+        alarm = self.add_alarm_to_table(QTime.currentTime(), is_active=False)
+        self.window.scheduler.check_alarms()  # The regular check, while it's off
+        self.assertEqual(self.fired, [])
+
+        self.window.toggle_selected_alarm()  # The Status toggle, or Space
+
+        self.assertTrue(alarm.is_active)
+        self.assertEqual(self.fired, ["Medicine"])
+        self.window.scheduler.check_alarms()  # The next regular check
+        self.assertEqual(self.fired, ["Medicine"])
+
+    def test_turning_an_alarm_off_during_its_minute_stays_quiet(self):
+        alarm = self.add_alarm_to_table(QTime.currentTime(), is_active=True)
+
+        self.window.toggle_selected_alarm()
+
+        self.assertFalse(alarm.is_active)
+        self.assertEqual(self.fired, [])
+
+    def test_turning_it_off_and_on_again_after_it_rang_doesnt_ring_again(self):
+        self.add_alarm_to_table(QTime.currentTime(), is_active=True)
+        self.window.scheduler.check_alarms()  # Rings at the start of its minute
+        self.assertEqual(self.fired, ["Medicine"])
+
+        self.window.toggle_selected_alarm()  # Off
+        self.window.toggle_selected_alarm()  # And on again
+
+        self.assertEqual(self.fired, ["Medicine"])
+
+    def test_turning_on_an_alarm_for_another_time_stays_quiet(self):
+        self.add_alarm_to_table(QTime.currentTime().addSecs(2 * 3600), is_active=False)
+
+        self.window.toggle_selected_alarm()
+
+        self.assertEqual(self.fired, [])
 
 
 if __name__ == "__main__":

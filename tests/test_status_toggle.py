@@ -1,7 +1,8 @@
 """Check the Status toggle in the alarm table: what flips it, how often it saves, how it looks.
 
 Builds the real main window off-screen with two alarms. The alarm and settings
-files and the scheduler are replaced, so nothing on disk changes.
+files, the scheduler and the reaction to an alarm going off are replaced, so
+nothing on disk changes.
 """
 
 import os
@@ -46,6 +47,10 @@ class StatusToggleTests(unittest.TestCase):
             patch.object(main.MainWindow, "save_alarms", count_save),
             patch.object(main.MainWindow, "_start_scheduler", lambda window: None),
             patch.object(main.MainWindow, "load_alarms", two_alarms),
+            # Turning an alarm on during its minute rings it (#79): run at
+            # 07:30, a test that turns "Wake up" back on mustn't show a real
+            # notification or play the sound
+            patch.object(main.MainWindow, "on_alarm_triggered", lambda window, alarm, missed: None),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
